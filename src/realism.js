@@ -23,7 +23,7 @@ export function createContactShadow(scene) {
     const material = new THREE.MeshBasicMaterial({
         map: texture,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.95,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
@@ -32,7 +32,7 @@ export function createContactShadow(scene) {
     });
 
     const shadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.1, 5.7),
+        new THREE.PlaneGeometry(2.8, 5.1),
         material
     );
 

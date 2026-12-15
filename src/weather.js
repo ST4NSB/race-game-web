@@ -10,7 +10,7 @@ export async function installOvercast(scene, renderer) {
             THREE.EquirectangularReflectionMapping;
 
         scene.background = sky;
-        scene.backgroundIntensity = 0.72;
+        scene.backgroundIntensity = 0.68;
         scene.backgroundBlurriness = 0;
 
         const pmrem = new THREE.PMREMGenerator(renderer);
@@ -19,11 +19,11 @@ export async function installOvercast(scene, renderer) {
             pmrem.fromEquirectangular(sky);
 
         scene.environment = environment.texture;
-        scene.environmentIntensity = 0.85;
+        scene.environmentIntensity = 0.65;
 
         scene.fog = new THREE.FogExp2(
-            0xa2a5a7,
-            0.0027
+            0xa6aaad,
+            0.0038
         );
 
         pmrem.dispose();

@@ -1,3 +1,4 @@
+import { installAutomotiveLighting } from './automotive-lighting.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { installPhysicalSurfaces } from './physical-surfaces.js';
@@ -19,18 +20,29 @@ const viewport=document.getElementById('viewport');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9da2a6);scene.fog=new THREE.FogExp2(0x9da2a6,.0026);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio,2.0));renderer.setSize(window.innerWidth,window.innerHeight);
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.95;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.88;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;viewport.appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(57,window.innerWidth/window.innerHeight,.14,1600);
-const sun=new THREE.DirectionalLight(0xdce3ec,0.65);sun.position.set(-110,210,-85);sun.castShadow=true;
+const sun=new THREE.DirectionalLight(0xe1e7ee,0.85);sun.position.set(-110,210,-85);sun.castShadow=true;
 sun.shadow.mapSize.set(4096,4096);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.camera.near=1;sun.shadow.camera.far=480;sun.shadow.bias=-.00015;sun.shadow.radius=4;sun.shadow.normalBias=.018;scene.add(sun,sun.target);
-scene.add(new THREE.HemisphereLight(0xc5cbd2,0x59604b,0.18));
+scene.add(new THREE.HemisphereLight(0xc5cbd2,0x414838,0.12));
 const track=buildTrack(scene);const car=buildCar();scene.add(car.group);
 upgradeCar(car);
 installOvercast(scene, renderer);
 installPhysicalSurfaces(scene);
 const contactShadow=createContactShadow(scene);
-const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
+const automotiveLighting = installAutomotiveLighting(
+    scene, renderer, car
+);
+
+const composer = new EffectComposer(renderer);
+
+const originalRender = composer.render.bind(composer);
+
+composer.render = function(deltaTime) {
+    automotiveLighting.update();
+    originalRender(deltaTime);
+};composer.addPass(new RenderPass(scene,camera));
 const bloom=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),.2,.36,.91);bloom.enabled=false;composer.addPass(bloom);const gtao = new GTAOPass(
     scene,
     camera,
@@ -91,6 +103,52 @@ function fixedUpdate(dt){
   const actualSteer=state.steer*(.57/(1+Math.abs(state.speed)*.017));
   state.heading+=Math.tan(actualSteer)/2.65*state.speed*dt;
   forward.set(Math.sin(state.heading),0,Math.cos(state.heading));car.group.position.addScaledVector(forward,state.speed*dt);
+  // Continuous track boundary collision.
+  const boundary = track.nearest(car.group.position);
+  const limit = ROAD_HALF_WIDTH + 0.12;
+
+  if (Math.abs(boundary.offset) > limit) {
+      const side = Math.sign(boundary.offset);
+
+      const normal = new THREE.Vector3(
+          -boundary.tangent.z,
+          0,
+          boundary.tangent.x
+      );
+
+      const excess = Math.abs(boundary.offset) - limit;
+
+      car.group.position.addScaledVector(
+          normal,
+          -side * excess
+      );
+
+      const velocity = new THREE.Vector3(
+          Math.sin(state.heading),
+          0,
+          Math.cos(state.heading)
+      ).multiplyScalar(state.speed);
+
+      const outward = velocity.dot(normal) * side;
+
+      if (outward > 0) {
+          velocity.addScaledVector(
+              normal,
+              -side * outward * 1.08
+          );
+
+          const reverse = state.speed < 0 ? -1 : 1;
+          state.speed = velocity.length() * reverse * 0.82;
+
+          if (velocity.lengthSq() > 0.04) {
+              state.heading = Math.atan2(
+                  velocity.x * reverse,
+                  velocity.z * reverse
+              );
+          }
+      }
+  }
+
   car.group.rotation.y=state.heading;
   car.shell.rotation.z=THREE.MathUtils.damp(car.shell.rotation.z,-state.steer*state.speed*.00075,4,dt);
   car.shell.rotation.x=THREE.MathUtils.damp(car.shell.rotation.x,(previous-state.speed)*.009,4,dt);
@@ -101,17 +159,51 @@ function fixedUpdate(dt){
   gearEl.textContent=state.speed<-.5?'R':state.speed<1?'N':String(Math.min(6,Math.max(1,Math.floor(kph/47)+1)));
   lapEl.textContent=formatTime(state.elapsed-state.lapStart);bestEl.textContent=Number.isFinite(state.best)?formatTime(state.best):'-';
 }
-function updateCamera(dt){
-  const heading=state.heading;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
-  const lateral=new THREE.Vector3(dir.z,0,-dir.x);
-  const distance=cameraMode===0?8.7:5.1;const height=cameraMode===0?3.9:1.55;
-  desiredCamera.copy(car.group.position).addScaledVector(dir,-distance).add(new THREE.Vector3(0,height,0)).addScaledVector(lateral,0);
-  const smooth=1-Math.exp(-(running?4.1:1.9)*dt);camera.position.lerp(desiredCamera,smooth);
-  cameraTarget.copy(car.group.position).addScaledVector(dir,cameraMode===0?7:13).add(new THREE.Vector3(0,cameraMode===0?1.35:1.1,0));
-  lookAt.lerp(cameraTarget,Math.min(1,1-Math.exp(-5*dt)));camera.lookAt(lookAt);
-  const desiredFov=(cameraMode===0?56:64)+Math.min(13,Math.max(0,state.speed)*.16);camera.fov=THREE.MathUtils.damp(camera.fov,desiredFov,2.4,dt);camera.updateProjectionMatrix();
-  // Keep the high-quality moving shadow region centered on the car.
-  sun.position.copy(car.group.position).add(new THREE.Vector3(-110,210,-85));sun.target.position.copy(car.group.position);sun.target.updateMatrixWorld();
+const chaseDirection = new THREE.Vector3();
+let chaseInitialized = false;
+
+function updateCamera(dt) {
+    const dir = new THREE.Vector3(
+        Math.sin(state.heading),
+        0,
+        Math.cos(state.heading)
+    );
+
+    if (!chaseInitialized) {
+        chaseDirection.copy(dir);
+        chaseInitialized = true;
+    }
+
+    chaseDirection.lerp(
+        dir,
+        1 - Math.exp(-12 * dt)
+    ).normalize();
+
+    const distance = cameraMode === 0 ? 8.7 : 5.1;
+    const height = cameraMode === 0 ? 3.5 : 1.65;
+
+    camera.position
+        .copy(car.group.position)
+        .addScaledVector(chaseDirection, -distance);
+
+    camera.position.y += height;
+
+    cameraTarget
+        .copy(car.group.position)
+        .addScaledVector(chaseDirection, 5.5);
+
+    cameraTarget.y += 1.25;
+
+    camera.lookAt(cameraTarget);
+
+    camera.fov = cameraMode === 0 ? 55 : 62;
+    camera.updateProjectionMatrix();
+
+    sun.position.copy(car.group.position)
+        .add(new THREE.Vector3(-110,210,-85));
+
+    sun.target.position.copy(car.group.position);
+    sun.target.updateMatrixWorld();
 }
 let accumulator=0;function animate(){requestAnimationFrame(animate);const dt=Math.min(.05,clock.getDelta());if(running){accumulator+=dt;while(accumulator>=1/120){fixedUpdate(1/120);accumulator-=1/120;}}
   contactShadow.position.x=car.group.position.x;

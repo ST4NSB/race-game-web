@@ -61,7 +61,15 @@ async function applyMaterial(mesh, name, scale) {
     const material = mesh.material;
 
     material.map = color;
-    material.color.setHex(0xffffff);
+        if (name === 'asphalt') {
+        material.color.setHex(0x999da0);
+    } else if (name === 'grass') {
+        material.color.setHex(0x637e45);
+    } else if (name === 'gravel') {
+        material.color.setHex(0x777165);
+    } else {
+        material.color.setHex(0xffffff);
+    }
     material.bumpMap = null;
 
     if (normal) {
@@ -198,7 +206,7 @@ function installWetReflection(scene, road) {
 
     material.needsUpdate = true;
 
-    reflection.renderOrder = 2;
+    reflection.isReflector = true; reflection.renderOrder = 2;
     reflection.frustumCulled = false;
 
     scene.add(reflection);
@@ -234,8 +242,8 @@ export async function installPhysicalSurfaces(scene) {
     await Promise.all(jobs);
 
     if (road) {
-        road.material.roughness = 0.76;
-        road.material.envMapIntensity = 0.45;
+        road.material.roughness = 0.63;
+        road.material.envMapIntensity = 0.65;
 
         installWetReflection(scene, road);
     }
