@@ -62,6 +62,13 @@ gtao.updateGtaoMaterial({
 });
 
 gtao.blendIntensity = 0.68;
+// The normal override would turn alpha-cut foliage and wire mesh into solid walls.
+const cutouts=scene.children.filter(o=>o.material?.transparent||o.material?.alphaTest);
+const renderAO=gtao.render.bind(gtao);
+gtao.render=(...args)=>{
+  for(const o of cutouts)o.visible=false;
+  try {renderAO(...args)} finally {for(const o of cutouts)o.visible=true}
+};
 composer.addPass(gtao);
 
 composer.addPass(new OutputPass());

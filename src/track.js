@@ -1,3 +1,4 @@
+import { countryside } from './countryside.js';
 import * as THREE from 'three';
 
 // A broad, closed, smoothly bank-free racing circuit. Shared sampled geometry powers
@@ -185,8 +186,7 @@ function makeInstancedRoadside(scene) {
     }
 }
 export function buildTrack(scene){
-  const grass=texture(3,[46,72,37],[98,119,63]);grass.repeat.set(78,78);
-  const field=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshStandardMaterial({name:'RacingGrass',map:grass,color:0x65774c,roughness:1}));field.rotation.x=-Math.PI/2;field.position.y=-.19;field.receiveShadow=true;scene.add(field);
+  countryside(scene,{nearest,point,tangent,N,length:curve.getLength()});
   const gravel=texture(7,[92,86,74],[165,152,127]);gravel.repeat.set(1,36);
   const verge=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH-4,ROAD_HALF_WIDTH+4,-.05,.17),new THREE.MeshStandardMaterial({name:'RacingGravel',map:gravel,color:0x81796a,roughness:1,side:THREE.DoubleSide}));verge.receiveShadow=true;scene.add(verge);
   const asphalt=texture(9,[42,44,43],[85,87,86]);asphalt.repeat.set(1,85);
@@ -293,7 +293,7 @@ function addGrass(scene) {
         const x = Math.cos(angle);
         const z = Math.sin(angle);
 
-        const height = 0.12 + random() * 0.15;
+        const height = 0.045 + random() * 0.09;
         const width = 0.006 + random() * 0.005;
 
         const base = vertices.length / 3;
@@ -342,10 +342,10 @@ function addGrass(scene) {
                 );
 
                 const offset = side*(
-                    ROAD_HALF_WIDTH + 4.5 + random()*20
+                    ROAD_HALF_WIDTH + 4.5 + random()*3.5
                 );
 
-                const p = point(i,offset,-0.185);
+                const p = point(i,offset,-0.067);
 
                 p.addScaledVector(
                     tangent[i],(random()-0.5)*2.5
