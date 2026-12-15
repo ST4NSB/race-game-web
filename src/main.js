@@ -1,17 +1,16 @@
 import { installSurfaceDetailV8 } from './surface-detail-v8.js';
-import { installAutomotiveLighting } from './automotive-lighting.js';
+import { vehicleProbe } from './automotive-lighting.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { installPhysicalSurfaces } from './physical-surfaces.js';
 
-import { createContactShadow, improveRoadSurface } from './realism.js';
+import { createContactShadow } from './realism.js';
 import { upgradeCar } from './realistic-car.js';
 import { installOvercast } from './weather.js';
 
 import * as THREE from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
-import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {buildTrack,ROAD_HALF_WIDTH} from './track.js';
 import {buildCar} from './car.js';
@@ -22,29 +21,31 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0x9da2a6);scene.f
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio,2.0));renderer.setSize(window.innerWidth,window.innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.86;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;viewport.appendChild(renderer.domElement);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;viewport.appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(57,window.innerWidth/window.innerHeight,.14,1600);
 const sun=new THREE.DirectionalLight(0xdce3ec,0.58);sun.position.set(-110,210,-85);sun.castShadow=true;
 sun.shadow.mapSize.set(4096,4096);sun.shadow.camera.left=-38;sun.shadow.camera.right=38;sun.shadow.camera.top=38;sun.shadow.camera.bottom=-38;sun.shadow.camera.near=1;sun.shadow.camera.far=480;sun.shadow.bias=-.00008;sun.shadow.radius=4;sun.shadow.normalBias=.008;scene.add(sun,sun.target);
 scene.add(new THREE.HemisphereLight(0xc4cdd6,0x343d2d,0.20));
 const track=buildTrack(scene);const car=buildCar();scene.add(car.group);
-upgradeCar(car);
-installOvercast(scene, renderer);
-Promise.resolve(installPhysicalSurfaces(scene)).then(() => installSurfaceDetailV8(scene));
+const params = new URLSearchParams(location.search);
+const quality = ({
+  high: {cube:128,spacing:2,shadow:2048,ao:8,dpr:1},
+  extreme: {cube:512,spacing:.55,shadow:4096,ao:24,dpr:2}
+})[params.get('quality')] ?? {cube:256,spacing:1.15,shadow:3072,ao:12,dpr:1.5};
+renderer.setPixelRatio(Math.min(devicePixelRatio,quality.dpr));
+sun.shadow.mapSize.setScalar(quality.shadow);
 const contactShadow=createContactShadow(scene);
-const automotiveLighting = installAutomotiveLighting(
-    scene, renderer, car
-);
+const probe=vehicleProbe(scene,renderer,car,contactShadow,quality);
+const ready=Promise.all([
+  installOvercast(scene,renderer),
+  installPhysicalSurfaces(scene).then(()=>installSurfaceDetailV8(scene)),
+  upgradeCar(car,probe.map)
+]);
 
 const composer = new EffectComposer(renderer);
 
-const originalRender = composer.render.bind(composer);
-
-composer.render = function(deltaTime) {
-    automotiveLighting.update();
-    originalRender(deltaTime);
-};composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),.2,.36,.91);bloom.enabled=false;composer.addPass(bloom);const gtao = new GTAOPass(
+composer.addPass(new RenderPass(scene,camera));
+const gtao = new GTAOPass(
     scene,
     camera,
     window.innerWidth,
@@ -56,7 +57,7 @@ gtao.updateGtaoMaterial({
     distanceExponent: 1.3,
     thickness: 0.8,
     scale: 1,
-    samples: 16,
+    samples: quality.ao,
     screenSpaceRadius: false
 });
 
@@ -76,7 +77,7 @@ window.addEventListener('keydown', event => {
 });
 const input=new Set();let running=false,cameraMode=0;
 const state={speed:0,heading:0,steer:0,progress:0,lastProgress:0,elapsed:0,lapStart:0,best:Infinity};
-const starting=track.pointAt(.06,0,.04);const startingTangent=track.tangentAt(.06);
+const starting=track.pointAt(.06,0,.061);const startingTangent=track.tangentAt(.06);
 function reset(){car.group.position.copy(starting);state.heading=Math.atan2(startingTangent.x,startingTangent.z);car.group.rotation.y=state.heading;state.speed=0;state.steer=0;state.progress=.06;state.lastProgress=.06;state.lapStart=state.elapsed;}
 reset();
 const $=id=>document.getElementById(id);const speedEl=$('speed'),gearEl=$('gear'),lapEl=$('lap-time'),bestEl=$('best-lap'),fillEl=$('speed-fill');
@@ -84,7 +85,7 @@ function formatTime(seconds){let ms=Math.floor(seconds*1000),m=Math.floor(ms/600
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();input.add(e.code);if(e.repeat)return;if(e.code==='KeyR')reset();if(e.code==='KeyC')cameraMode=(cameraMode+1)%2;});
 window.addEventListener('keyup',e=>input.delete(e.code));window.addEventListener('blur',()=>input.clear());
 $('start').addEventListener('click',()=>{$('welcome').classList.add('dismissed');$('hud').classList.remove('hidden');$('footer-status').textContent='FREE PRACTICE / ACTIVE';running=true;reset();});
-const cameraTarget=new THREE.Vector3(),desiredCamera=new THREE.Vector3(),lookAt=new THREE.Vector3(),forward=new THREE.Vector3(),clock=new THREE.Clock();
+const cameraTarget=new THREE.Vector3(),desiredCamera=new THREE.Vector3(),lookAt=new THREE.Vector3(),forward=new THREE.Vector3(),clock=new THREE.Timer();
 const MAX_SPEED=82,ACCEL=15.5,BRAKE=29,DRAG=.0025,ROLLING=1.55;
 function fixedUpdate(dt){
   state.elapsed+=dt;
@@ -206,12 +207,12 @@ function updateCamera(dt) {
     sun.target.position.copy(car.group.position);
     sun.target.updateMatrixWorld();
 }
-let accumulator=0;function animate(){requestAnimationFrame(animate);const dt=Math.min(.05,clock.getDelta());if(running){accumulator+=dt;while(accumulator>=1/120){fixedUpdate(1/120);accumulator-=1/120;}}
+let accumulator=0;function animate(){requestAnimationFrame(animate);clock.update();const dt=Math.min(.05,clock.getDelta());if(running){accumulator+=dt;while(accumulator>=1/120){fixedUpdate(1/120);accumulator-=1/120;}}
   contactShadow.position.x=car.group.position.x;
 contactShadow.position.z=car.group.position.z;
-contactShadow.rotation.z=state.heading;
+contactShadow.rotation.z=-state.heading;
 updateCamera(dt);
+probe.update();
 composer.render();}
 window.addEventListener('resize',()=>{const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h);composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();});
-$('loading').classList.add('done');animate();
-
+ready.then(()=>{ $('loading').classList.add('done');animate(); });

@@ -195,7 +195,7 @@ export function installSurfaceDetailV8(scene) {
         }
 
         else if (
-            m.metalness>=0.65 &&
+            m.name==='TrackSteel' &&
             !m.map
         ) {
             type='steel';
@@ -205,7 +205,7 @@ export function installSurfaceDetailV8(scene) {
         }
 
         else if (
-            m.roughness>=0.90 &&
+            m.name==='TrackConcrete' &&
             !m.map &&
             !object.isInstancedMesh &&
             object.geometry.attributes.position.count<=32

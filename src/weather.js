@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 export async function installOvercast(scene, renderer) {
     scene.background = new THREE.Color(0x969da0);
     scene.fog = new THREE.FogExp2(0x92999e,0.0024);
 
     try {
-        const hdr = await new RGBELoader()
+        const hdr = await new HDRLoader()
             .loadAsync('/assets/overcast.hdr');
 
         hdr.mapping = THREE.EquirectangularReflectionMapping;

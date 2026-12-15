@@ -1,117 +1,63 @@
-import * as THREE from 'three';
+import * as T from 'three';
 
-export function installAutomotiveLighting(
-    scene,renderer,car
-) {
+// Mesh names are GLTFLoader names, including suffixes on repeated wheel parts.
+// Do not edit imported materials in place. Tires, wipers and grills share one.
+export function finishCar(model, envMap) {
+  const metal = (color, roughness, metalness = 0) =>
+    new T.MeshStandardMaterial({ color, roughness, metalness, envMap, envMapIntensity: .91 });
+  const paint = new T.MeshPhysicalMaterial({
+    name: 'Rosso', color: 0xc40706, roughness: .36, metalness: 0,
+    ior: 1.42, specularIntensity: .32, clearcoat: 1, clearcoatRoughness: .067,
+    envMap, envMapIntensity: 1.04
+  });
+  const glass = new T.MeshPhysicalMaterial({
+    color: 0x09161b, roughness: .065, ior: 1.52, transparent: true,
+    opacity: .63, depthWrite: false, envMap, envMapIntensity: 1.35
+  });
+  const red = metal(0x940304, .18);
+  red.emissive.setHex(0x620001);
+  const materials = {
+    body: paint, glass, lights_red: red, brakes: metal(0xa01108,.38,.22),
+    lights: metal(0x92999c,.15,.8), leds: metal(0xc7c8bd,.23,.7),
+    chrome: metal(0xc3c2bd,.18,.98), metal: metal(0x898783,.34,.92),
+    tire: metal(0x242326,.83), rim: metal(0xb9b8b5,.23,.86),
+    brake: metal(0x797470,.46,.88), wheel: metal(0x858484,.32,.88),
+    nuts: metal(0x474440,.28,.9), grills: metal(0x0c0c0e,.66),
+    wipers: metal(0x181818,.72), carbon_fibre_trim: metal(0x242426,.32,.28),
+    carbon_fibre: metal(0x1a191b,.42,.25), plastic_gray: metal(0x212122,.58),
+    leather: metal(0x221f1c,.71), interior_dark: metal(0x141416,.79),
+    interior_light: metal(0x383435,.68), trim: metal(0x481112,.57)
+  };
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    const id = o.name.replace(/(_\d+|_[fr][lr])$/, '');
+    if (materials[id]) o.material = materials[id];
+    o.castShadow = id !== 'glass';
+    o.receiveShadow = true;
+  });
+}
 
-    let configured=null;
-
-    const paint=new THREE.MeshPhysicalMaterial({
-        name:'Rosso Corsa multilayer paint',
-        color:0x85070d,
-        metalness:0.18,
-        roughness:0.23,
-        clearcoat:1.0,
-        clearcoatRoughness:0.075,
-        ior:1.48,
-        specularIntensity:0.65,
-        envMapIntensity:0.62
-    });
-
-    const glass=new THREE.MeshPhysicalMaterial({
-        color:0x10191e,
-        metalness:0,
-        roughness:0.10,
-        clearcoat:0.85,
-        clearcoatRoughness:0.065,
-        ior:1.52,
-        envMapIntensity:0.9
-    });
-
-    function update() {
-
-        const model=car.shell.children[0];
-
-        if (!model || model===configured) return;
-        if (!model.getObjectByName('body')) return;
-
-        configured=model;
-
-        const inventory=[];
-
-        model.traverse(object=>{
-
-            if (!object.isMesh) return;
-
-            object.castShadow=true;
-            object.receiveShadow=true;
-
-            const name=object.name.toLowerCase();
-
-            if (name==='body') {
-                object.material=paint;
-                return;
-            }
-
-            if (name==='glass') {
-                object.material=glass;
-                return;
-            }
-
-            const materials=Array.isArray(object.material)
-                ? object.material
-                : [object.material];
-
-            for (const m of materials) {
-
-                if (!m?.isMeshStandardMaterial) continue;
-
-                const id=(name+' '+m.name).toLowerCase();
-
-                inventory.push({
-                    mesh:object.name,
-                    material:m.name
-                });
-
-                if (/light|lamp|brake|reflector/.test(id)) {
-                    if (m.emissiveIntensity>1.0) {
-                        m.emissiveIntensity=0.8;
-                    }
-                    continue;
-                }
-
-                if (/tyre|tire|rubber/.test(id)) {
-                    m.color.setHex(0x171719);
-                    m.metalness=0;
-                    m.roughness=0.91;
-                    m.envMapIntensity=0.12;
-                }
-
-                else if (/exhaust|chrome|rim/.test(id)) {
-                    m.color.setHex(0x8b8b89);
-                    m.metalness=0.92;
-                    m.roughness=0.27;
-                    m.envMapIntensity=1.0;
-                }
-
-                else if (/grill|grille|intake|diffuser/.test(id)) {
-                    m.color.setHex(0x17191b);
-                    m.metalness=0.08;
-                    m.roughness=0.73;
-                    m.envMapIntensity=0.32;
-                }
-
-                else {
-                    m.envMapIntensity=0.65;
-                }
-
-                m.needsUpdate=true;
-            }
-        });
-
-        console.table(inventory);
-        console.info('[APEX v0.8] Ferrari configured');
+// Keep the probe world-aligned. Three filters the updated HDR cube once for
+// all explicit envMap users. Never render the car back into its own lighting.
+export function vehicleProbe(scene, renderer, car, contact, quality) {
+  const target = new T.WebGLCubeRenderTarget(quality.cube, {type:T.HalfFloatType});
+  const camera = new T.CubeCamera(.15, 650, target);
+  let ready = false;
+  function update() {
+    const p = car.group.position;
+    if (ready && Math.hypot(p.x-camera.position.x,p.z-camera.position.z)<quality.spacing) return;
+    camera.position.copy(p);
+    camera.position.y += 1.04;
+    const auto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    car.group.visible = contact.visible = false;
+    try {
+      camera.update(renderer,scene);
+      ready = true;
+    } finally {
+      renderer.shadowMap.autoUpdate = auto;
+      car.group.visible = contact.visible = true;
     }
-
-    return {update};
+  }
+  return { map: target.texture, update };
 }

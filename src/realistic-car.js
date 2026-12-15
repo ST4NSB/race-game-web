@@ -1,8 +1,9 @@
+import { finishCar } from './automotive-lighting.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-export async function upgradeCar(car) {
+export async function upgradeCar(car, envMap) {
     const draco = new DRACOLoader();
     draco.setDecoderPath('/assets/draco/');
 
@@ -27,13 +28,13 @@ export async function upgradeCar(car) {
 
         model.updateMatrixWorld(true);
 
-        const bounds = new THREE.Box3().setFromObject(model);
+        const bounds = new THREE.Box3().setFromObject(model, true);
         const size = bounds.getSize(new THREE.Vector3());
 
         model.scale.multiplyScalar(4.53 / size.z);
         model.updateMatrixWorld(true);
 
-        bounds.setFromObject(model);
+        bounds.setFromObject(model, true);
 
         const center = bounds.getCenter(new THREE.Vector3());
 
@@ -41,38 +42,7 @@ export async function upgradeCar(car) {
         model.position.z -= center.z;
         model.position.y -= bounds.min.y;
 
-        const paint = new THREE.MeshPhysicalMaterial({
-            color: 0x98090e,
-            metalness: 0.25,
-            roughness: 0.21,
-            clearcoat: 1,
-            clearcoatRoughness: 0.08,
-            envMapIntensity: 0.85
-        });
-
-        const glass = new THREE.MeshPhysicalMaterial({
-            color: 0x11171b,
-            metalness: 0.05,
-            roughness: 0.15,
-            clearcoat: 1,
-            envMapIntensity: 0.85
-        });
-
-        model.traverse(object => {
-            if (!object.isMesh) return;
-
-            object.castShadow = true;
-            object.receiveShadow = true;
-
-            if (object.name === 'body') {
-                object.material = paint;
-            }
-
-            if (object.name === 'glass') {
-                object.material = glass;
-            }
-        });
-
+        finishCar(model, envMap);
         const wheels = [];
 
         for (const name of [
