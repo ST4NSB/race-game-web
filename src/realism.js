@@ -1,48 +1,70 @@
 import * as THREE from 'three';
 
 export function createContactShadow(scene) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 256;
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=512;
 
-    const ctx = canvas.getContext('2d');
+    const ctx=canvas.getContext('2d');
 
-    const gradient = ctx.createRadialGradient(
-        128, 128, 15, 128, 128, 126
-    );
+    function ellipse(x,y,rx,ry,opacity) {
+        ctx.save();
+        ctx.translate(x,y);
+        ctx.scale(rx,ry);
 
-    gradient.addColorStop(0, 'rgba(0,0,0,0.95)');
-    gradient.addColorStop(0.45, 'rgba(0,0,0,0.75)');
-    gradient.addColorStop(0.72, 'rgba(0,0,0,0.25)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+        const g=ctx.createRadialGradient(
+            0,0,0,0,0,1
+        );
 
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 256, 256);
+        g.addColorStop(0,`rgba(0,0,0,${opacity})`);
+        g.addColorStop(0.55,`rgba(0,0,0,${opacity*0.8})`);
+        g.addColorStop(1,'rgba(0,0,0,0)');
 
-    const texture = new THREE.CanvasTexture(canvas);
+        ctx.fillStyle=g;
+        ctx.fillRect(-1,-1,2,2);
+        ctx.restore();
+    }
 
-    const material = new THREE.MeshBasicMaterial({
-        map: texture,
-        transparent: true,
-        opacity: 0.95,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-        toneMapped: false
+    // Broad soft shadow under the body.
+    ellipse(256,256,230,245,0.48);
+
+    // Darker underbody occlusion.
+    ellipse(256,256,155,205,0.78);
+
+    // Four tire contact areas.
+    for(const x of [115,397]) {
+        for(const y of [125,387]) {
+            ellipse(x,y,65,58,0.88);
+        }
+    }
+
+    const texture=new THREE.CanvasTexture(canvas);
+
+    const material=new THREE.MeshBasicMaterial({
+        map:texture,
+        transparent:true,
+        opacity:0.95,
+        depthWrite:false,
+        polygonOffset:true,
+        polygonOffsetFactor:-2,
+        polygonOffsetUnits:-2,
+        toneMapped:false
     });
 
-    const shadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.8, 5.1),
+    const shadow=new THREE.Mesh(
+        new THREE.PlaneGeometry(3.0,5.3),
         material
     );
 
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.095;
+    shadow.rotation.x=-Math.PI/2;
+    shadow.position.y=0.068;
+    shadow.renderOrder=3;
+
+    shadow.userData.apexContactShadow=true;
+
     scene.add(shadow);
 
     return shadow;
 }
-
 export function improveRoadSurface(scene) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1024;

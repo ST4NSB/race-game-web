@@ -1,0 +1,228 @@
+import * as THREE from 'three';
+
+const noise = `
+varying vec3 apexWorld;
+
+float apexHash(vec2 p) {
+    return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);
+}
+
+float apexNoise(vec2 p) {
+    vec2 i=floor(p);
+    vec2 f=fract(p);
+    f=f*f*(3.0-2.0*f);
+
+    return mix(
+        mix(apexHash(i),apexHash(i+vec2(1,0)),f.x),
+        mix(apexHash(i+vec2(0,1)),apexHash(i+vec2(1,1)),f.x),
+        f.y
+    );
+}
+
+float apexFBM(vec2 p) {
+    return apexNoise(p)*0.55
+         + apexNoise(p*2.03)*0.28
+         + apexNoise(p*4.11)*0.12
+         + apexNoise(p*8.17)*0.05;
+}
+`;
+
+function surfaceShader(material, type) {
+
+    const colorCode = {
+        asphalt: `
+            float wet= smoothstep(
+                0.39,0.68,
+                apexFBM(apexWorld.xz*0.19)
+            );
+
+            float aggregate=apexNoise(apexWorld.xz*95.0);
+            float patches=apexFBM(apexWorld.xz*0.65);
+
+            diffuseColor.rgb *= mix(1.0,0.57,wet);
+            diffuseColor.rgb *= mix(0.82,1.08,patches);
+            diffuseColor.rgb *= mix(0.92,1.06,aggregate);
+        `,
+
+        grass: `
+            float field=apexFBM(apexWorld.xz*0.12);
+            float growth=apexFBM(apexWorld.xz*1.7);
+
+            vec3 tint=mix(
+                vec3(0.69,0.72,0.52),
+                vec3(0.94,1.08,0.83),
+                field
+            );
+
+            diffuseColor.rgb *= tint;
+            diffuseColor.rgb *= mix(0.74,1.12,growth);
+        `,
+
+        gravel: `
+            float stones=apexNoise(apexWorld.xz*44.0);
+            float soil=apexFBM(apexWorld.xz*0.8);
+
+            diffuseColor.rgb *= mix(0.61,1.13,stones);
+            diffuseColor.rgb *= mix(0.74,1.04,soil);
+        `,
+
+        kerb: `
+            float grain=apexNoise(apexWorld.xz*85.0);
+            float wear=apexFBM(apexWorld.xz*3.0);
+
+            float chipped=smoothstep(0.65,0.83,wear);
+
+            diffuseColor.rgb *= mix(0.76,1.06,grain);
+            diffuseColor.rgb *= mix(0.72,1.0,wear);
+
+            diffuseColor.rgb=mix(
+                diffuseColor.rgb,
+                vec3(0.19,0.18,0.16),
+                chipped*0.55
+            );
+        `,
+
+        steel: `
+            vec2 p=vec2(
+                apexWorld.x+apexWorld.z,
+                apexWorld.y
+            );
+
+            float zinc=apexNoise(p*38.0);
+            float oxidation=apexFBM(p*2.4);
+            float streak=apexNoise(p*vec2(19.0,1.2));
+
+            diffuseColor.rgb *= mix(0.68,1.12,zinc);
+            diffuseColor.rgb *= mix(0.75,1.0,oxidation);
+            diffuseColor.rgb *= mix(0.87,1.04,streak);
+        `
+    };
+
+    const roughnessCode = {
+        asphalt: `
+            roughnessFactor=clamp(
+                roughnessFactor*mix(1.0,0.32,wet),
+                0.16,0.96
+            );
+        `,
+
+        steel: `
+            roughnessFactor=clamp(
+                roughnessFactor+oxidation*0.24,
+                0.25,0.82
+            );
+        `
+    };
+
+    material.onBeforeCompile = shader => {
+
+        shader.vertexShader = shader.vertexShader.replace(
+            '#include <common>',
+            '#include <common>\nvarying vec3 apexWorld;'
+        );
+
+        shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `
+            #include <begin_vertex>
+
+            vec4 apexPosition=vec4(transformed,1.0);
+
+            #ifdef USE_INSTANCING
+                apexPosition=instanceMatrix*apexPosition;
+            #endif
+
+            apexWorld=(modelMatrix*apexPosition).xyz;
+            `
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <common>',
+            '#include <common>\n'+noise
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <color_fragment>',
+            '#include <color_fragment>\n'+colorCode[type]
+        );
+
+        if (roughnessCode[type]) {
+            shader.fragmentShader = shader.fragmentShader.replace(
+                '#include <roughnessmap_fragment>',
+                '#include <roughnessmap_fragment>\n'
+                +roughnessCode[type]
+            );
+        }
+    };
+
+    material.customProgramCacheKey=()=>`apex-v8-${type}`;
+    material.needsUpdate=true;
+}
+
+export function installSurfaceDetailV8(scene) {
+
+    const processed=new Set();
+
+    scene.traverse(object=>{
+
+        if (!object.isMesh) return;
+
+        const m=object.material;
+
+        if (!m?.isMeshStandardMaterial) return;
+        if (processed.has(m)) return;
+
+        let type=null;
+
+        if (m.name==='RacingAsphalt') {
+            type='asphalt';
+            m.roughness=0.76;
+            m.metalness=0;
+            m.envMapIntensity=0.65;
+            m.normalScale?.set(0.48,0.48);
+        }
+
+        else if (m.name==='RacingGrass') {
+            type='grass';
+            m.roughness=1;
+            m.envMapIntensity=0.16;
+        }
+
+        else if (m.name==='RacingGravel') {
+            type='gravel';
+            m.roughness=0.96;
+            m.envMapIntensity=0.2;
+        }
+
+        else if (
+            m.metalness>=0.65 &&
+            !m.map
+        ) {
+            type='steel';
+            m.color.setHex(0x858d90);
+            m.roughness=0.46;
+            m.envMapIntensity=0.8;
+        }
+
+        else if (
+            m.roughness>=0.90 &&
+            !m.map &&
+            !object.isInstancedMesh &&
+            object.geometry.attributes.position.count<=32
+        ) {
+            type='kerb';
+            m.envMapIntensity=0.18;
+            object.receiveShadow=true;
+        }
+
+        if (type) {
+            surfaceShader(m,type);
+            processed.add(m);
+        }
+    });
+
+    console.info(
+        '[APEX v0.8] Detailed surface materials:',
+        processed.size
+    );
+}

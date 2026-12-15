@@ -34,14 +34,14 @@ function texture(seed,colorA,colorB,size=512){
 function makePost(position,radius,height,material){const m=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,8),material);m.position.copy(position);m.position.y+=height/2;m.castShadow=true;return m;}
 function makeInstancedRoadside(scene) {
     const steel = new THREE.MeshStandardMaterial({
-        color: 0x92999c,
+        name: 'TrackSteel', color: 0x9ca1a3,
         metalness: 0.85,
-        roughness: 0.42,
+        roughness: 0.48,
         side: THREE.DoubleSide
     });
 
     const darkSteel = new THREE.MeshStandardMaterial({
-        color: 0x62696b,
+        name: 'TrackSteel', color: 0x777d80,
         metalness: 0.7,
         roughness: 0.58
     });
@@ -188,15 +188,15 @@ export function buildTrack(scene){
   const grass=texture(3,[46,72,37],[98,119,63]);grass.repeat.set(78,78);
   const field=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshStandardMaterial({name:'RacingGrass',map:grass,color:0x65774c,roughness:1}));field.rotation.x=-Math.PI/2;field.position.y=-.19;field.receiveShadow=true;scene.add(field);
   const gravel=texture(7,[92,86,74],[165,152,127]);gravel.repeat.set(1,36);
-  const verge=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH-4,ROAD_HALF_WIDTH+4,-.05,.17),new THREE.MeshStandardMaterial({name:'RacingGravel',map:gravel,color:0xaca68c,roughness:1,side:THREE.DoubleSide}));verge.receiveShadow=true;scene.add(verge);
+  const verge=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH-4,ROAD_HALF_WIDTH+4,-.05,.17),new THREE.MeshStandardMaterial({name:'RacingGravel',map:gravel,color:0x81796a,roughness:1,side:THREE.DoubleSide}));verge.receiveShadow=true;scene.add(verge);
   const asphalt=texture(9,[42,44,43],[85,87,86]);asphalt.repeat.set(1,85);
   const road=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH,ROAD_HALF_WIDTH,.06,.12),new THREE.MeshStandardMaterial({name:'RacingAsphalt',map:asphalt,color:0x555b60,roughness:.29,metalness:.08,side:THREE.DoubleSide}));road.receiveShadow=true;scene.add(road);
   const white=new THREE.MeshStandardMaterial({color:0xb8b9b4,roughness:.72,side:THREE.DoubleSide});
   for(const side of [-1,1]){
     const edge=new THREE.Mesh(bandGeometry(side*(ROAD_HALF_WIDTH-.24),side*(ROAD_HALF_WIDTH-.42),.074,.12),white);scene.add(edge);
     for(let i=0;i<N;i+=8){
-      const kerb=new THREE.Mesh(bandGeometrySegment(i,4,side*ROAD_HALF_WIDTH,side*(ROAD_HALF_WIDTH+1.6),.115),new THREE.MeshStandardMaterial({color:0xa5a49b,roughness:.94,side:THREE.DoubleSide}));scene.add(kerb);
-      const red=new THREE.Mesh(bandGeometrySegment(i+4,4,side*ROAD_HALF_WIDTH,side*(ROAD_HALF_WIDTH+1.6),.116),new THREE.MeshStandardMaterial({color:0x852421,roughness:.94,side:THREE.DoubleSide}));scene.add(red);
+      const kerb=new THREE.Mesh(bandGeometrySegment(i,4,side*ROAD_HALF_WIDTH,side*(ROAD_HALF_WIDTH+1.6),.115),new THREE.MeshStandardMaterial({name:'TrackConcrete',color:0xb6b4a9,roughness:.88,side:THREE.DoubleSide}));scene.add(kerb);
+      const red=new THREE.Mesh(bandGeometrySegment(i+4,4,side*ROAD_HALF_WIDTH,side*(ROAD_HALF_WIDTH+1.6),.116),new THREE.MeshStandardMaterial({name:'TrackConcrete',color:0x922b25,roughness:.88,side:THREE.DoubleSide}));scene.add(red);
     }
   }
   const dashMat=new THREE.MeshStandardMaterial({color:0xb5b6b0,roughness:.8});
@@ -207,52 +207,111 @@ export function buildTrack(scene){
     if((col+row)%2===0){const tile=new THREE.Mesh(bandGeometrySegment(row,1,offset,offset+ROAD_HALF_WIDTH*2/12,.086),white);scene.add(tile);}
   }}
   makeInstancedRoadside(scene);
+  addKerbFaces(scene);
   addGrass(scene);
   // Grass surface uses photographic PBR textures.
   return {pointAt: (u,offset=0,y=.38)=>point(Math.round(((u%1+1)%1)*N)%N,offset,y), tangentAt:(u)=>tangent[Math.round(((u%1+1)%1)*N)%N].clone(), nearest:nearest};
 }
 function bandGeometrySegment(start,count,left,right,y){const pos=[],idx=[];for(let i=0;i<=count;i++){const a=point(start+i,left,y),b=point(start+i,right,y);pos.push(a.x,a.y,a.z,b.x,b.y,b.z);if(i<count){let k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2);}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;}
 function nearest(pos){let best=Infinity,index=0;for(let i=0;i<N;i++){const dx=pos.x-center[i].x,dz=pos.z-center[i].z,d=dx*dx+dz*dz;if(d<best){best=d;index=i;}}const offset=pos.clone().sub(center[index]).dot(normal[index]);return {index,progress:index/N,offset,distance:Math.sqrt(best),tangent:tangent[index]};}
-function addGrass(scene) {
-    let seed = 8723;
+function addKerbFaces(scene) {
+    const materials = [
+        new THREE.MeshStandardMaterial({
+            name:'TrackConcrete',
+            color:0xb6b4a9,
+            roughness:0.88,
+            side:THREE.DoubleSide
+        }),
+        new THREE.MeshStandardMaterial({
+            name:'TrackConcrete',
+            color:0x922b25,
+            roughness:0.88,
+            side:THREE.DoubleSide
+        })
+    ];
 
-    const rand = () => {
-        seed = (1664525 * seed + 1013904223) >>> 0;
+    for (const side of [-1,1]) {
+        for (let section=0; section<N; section+=4) {
+            const vertices=[];
+            const indices=[];
+
+            for (let i=0;i<=4;i++) {
+                const offset=side*(ROAD_HALF_WIDTH+1.6);
+
+                const a=point(section+i,offset,-0.05);
+                const b=point(section+i,offset,0.115);
+
+                vertices.push(
+                    a.x,a.y,a.z,
+                    b.x,b.y,b.z
+                );
+
+                if(i<4) {
+                    const k=i*2;
+                    indices.push(
+                        k,k+1,k+2,
+                        k+1,k+3,k+2
+                    );
+                }
+            }
+
+            const g=new THREE.BufferGeometry();
+
+            g.setAttribute(
+                'position',
+                new THREE.Float32BufferAttribute(vertices,3)
+            );
+
+            g.setIndex(indices);
+            g.computeVertexNormals();
+
+            const mesh=new THREE.Mesh(
+                g,materials[(section/4)%2]
+            );
+
+            mesh.castShadow=true;
+            mesh.receiveShadow=true;
+
+            scene.add(mesh);
+        }
+    }
+}
+function addGrass(scene) {
+    let seed = 17391;
+
+    const random = () => {
+        seed = (Math.imul(seed,1664525)+1013904223)>>>0;
         return seed / 4294967296;
     };
 
     const vertices = [];
     const indices = [];
 
-    // Three curved blades per grass clump.
-    for (let blade = 0; blade < 3; blade++) {
-        const angle = blade * Math.PI * 2 / 3;
+    // Thin triangular blades, not wide plastic ribbons.
+    for (let i = 0; i < 6; i++) {
+        const angle = i * Math.PI / 3;
         const x = Math.cos(angle);
         const z = Math.sin(angle);
-        const start = vertices.length / 3;
+
+        const height = 0.12 + random() * 0.15;
+        const width = 0.006 + random() * 0.005;
+
+        const base = vertices.length / 3;
 
         vertices.push(
-            -x * 0.025, 0, -z * 0.025,
-             x * 0.025, 0,  z * 0.025,
-
-            -x * 0.015, 0.16, -z * 0.015 + 0.025,
-             x * 0.015, 0.16,  z * 0.015 + 0.025,
-
-             x * 0.025, 0.32, z * 0.025 + 0.10
+            -x*width, 0, -z*width,
+             x*width, 0,  z*width,
+             x*0.035, height, z*0.035
         );
 
-        indices.push(
-            start, start + 1, start + 2,
-            start + 1, start + 3, start + 2,
-            start + 2, start + 3, start + 4
-        );
+        indices.push(base,base+1,base+2);
     }
 
     const geometry = new THREE.BufferGeometry();
 
     geometry.setAttribute(
         'position',
-        new THREE.Float32BufferAttribute(vertices, 3)
+        new THREE.Float32BufferAttribute(vertices,3)
     );
 
     geometry.setIndex(indices);
@@ -260,78 +319,66 @@ function addGrass(scene) {
 
     const material = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.94,
+        roughness: 1,
         metalness: 0,
-        side: THREE.DoubleSide,
-        envMapIntensity: 0.25
+        side: THREE.DoubleSide
     });
-
-    const count = 60000;
-
-    const grass = new THREE.InstancedMesh(
-        geometry,
-        material,
-        count
-    );
 
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
-    let used = 0;
+    const chunkSize = 24;
+    const perChunk = 1150;
 
-    while (used < count) {
-        const i = Math.floor(rand() * N);
-        const side = rand() > 0.5 ? 1 : -1;
+    for (let base=0; base<N; base+=chunkSize) {
+        for (const side of [-1,1]) {
+            const mesh = new THREE.InstancedMesh(
+                geometry,material,perChunk
+            );
 
-        const offset = side * (
-            ROAD_HALF_WIDTH + 4 + rand() * 32
-        );
+            for (let j=0; j<perChunk; j++) {
+                const i = base + Math.floor(
+                    random()*Math.min(chunkSize,N-base)
+                );
 
-        const p = point(i, offset, -0.17);
+                const offset = side*(
+                    ROAD_HALF_WIDTH + 4.5 + random()*20
+                );
 
-        p.addScaledVector(
-            tangent[i],
-            (rand() - 0.5) * 3
-        );
+                const p = point(i,offset,-0.185);
 
-        if (
-            nearest(p).distance <
-            ROAD_HALF_WIDTH + 3.8
-        ) continue;
+                p.addScaledVector(
+                    tangent[i],(random()-0.5)*2.5
+                );
 
-        dummy.position.copy(p);
+                dummy.position.copy(p);
+                dummy.rotation.set(0,random()*Math.PI*2,0);
 
-        dummy.rotation.set(
-            (rand() - 0.5) * 0.22,
-            rand() * Math.PI * 2,
-            (rand() - 0.5) * 0.22
-        );
+                dummy.scale.set(
+                    0.8+random()*0.5,
+                    0.7+random()*0.6,
+                    0.8+random()*0.5
+                );
 
-        dummy.scale.set(
-            0.7 + rand() * 1.3,
-            0.4 + rand() * 1.2,
-            0.7 + rand() * 1.3
-        );
+                dummy.updateMatrix();
+                mesh.setMatrixAt(j,dummy.matrix);
 
-        dummy.updateMatrix();
-        grass.setMatrixAt(used, dummy.matrix);
+                color.setHSL(
+                    0.22+random()*0.05,
+                    0.32+random()*0.18,
+                    0.18+random()*0.14
+                );
 
-        color.setHSL(
-            0.20 + rand() * 0.10,
-            0.24 + rand() * 0.24,
-            0.13 + rand() * 0.16
-        );
+                mesh.setColorAt(j,color);
+            }
 
-        grass.setColorAt(used, color);
+            mesh.instanceMatrix.needsUpdate=true;
+            mesh.instanceColor.needsUpdate=true;
+            mesh.castShadow=false;
+            mesh.receiveShadow=true;
+            mesh.computeBoundingSphere();
 
-        used++;
+            scene.add(mesh);
+        }
     }
-
-    grass.instanceMatrix.needsUpdate = true;
-    grass.instanceColor.needsUpdate = true;
-    grass.receiveShadow = true;
-
-    grass.computeBoundingSphere();
-
-    scene.add(grass);
 }

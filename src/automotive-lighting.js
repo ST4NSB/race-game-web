@@ -1,196 +1,117 @@
 import * as THREE from 'three';
 
 export function installAutomotiveLighting(
-    scene, renderer, car
+    scene,renderer,car
 ) {
-    const target = new THREE.WebGLCubeRenderTarget(
-        256,
-        {
-            type: THREE.HalfFloatType,
-            generateMipmaps: true,
-            minFilter: THREE.LinearMipmapLinearFilter
-        }
-    );
 
-    const probe = new THREE.CubeCamera(
-        0.2, 350, target
-    );
+    let configured=null;
 
-    scene.add(probe);
+    const paint=new THREE.MeshPhysicalMaterial({
+        name:'Rosso Corsa multilayer paint',
+        color:0x85070d,
+        metalness:0.18,
+        roughness:0.23,
+        clearcoat:1.0,
+        clearcoatRoughness:0.075,
+        ior:1.48,
+        specularIntensity:0.65,
+        envMapIntensity:0.62
+    });
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    const glass=new THREE.MeshPhysicalMaterial({
+        color:0x10191e,
+        metalness:0,
+        roughness:0.10,
+        clearcoat:0.85,
+        clearcoatRoughness:0.065,
+        ior:1.52,
+        envMapIntensity:0.9
+    });
 
-    let environment = null;
-    let lastCapture = -Infinity;
-    let currentModel = null;
+    function update() {
 
-    const reflectiveMaterials = new Set();
+        const model=car.shell.children[0];
 
-    function configureMaterials() {
-        reflectiveMaterials.clear();
+        if (!model || model===configured) return;
+        if (!model.getObjectByName('body')) return;
 
-        car.shell.traverse(object => {
+        configured=model;
+
+        const inventory=[];
+
+        model.traverse(object=>{
+
             if (!object.isMesh) return;
 
-            const materials = Array.isArray(object.material)
+            object.castShadow=true;
+            object.receiveShadow=true;
+
+            const name=object.name.toLowerCase();
+
+            if (name==='body') {
+                object.material=paint;
+                return;
+            }
+
+            if (name==='glass') {
+                object.material=glass;
+                return;
+            }
+
+            const materials=Array.isArray(object.material)
                 ? object.material
                 : [object.material];
 
-            for (const material of materials) {
-                if (!material.isMeshStandardMaterial) {
-                    continue;
-                }
+            for (const m of materials) {
 
-                const name = (
-                    object.name + ' ' + material.name
-                ).toLowerCase();
+                if (!m?.isMeshStandardMaterial) continue;
 
-                if (/light|lamp|brake|reflector/.test(name)) {
-                    continue;
-                }
-                if (
-                    name.includes('body') ||
-                    name.includes('paint')
-                ) {
-                    material.color.setHex(0x92090c);
-                    material.metalness = 0.12;
-                    material.roughness = 0.24;
-                    material.envMapIntensity = 0.70;
+                const id=(name+' '+m.name).toLowerCase();
 
-                    if (material.isMeshPhysicalMaterial) {
-                        material.clearcoat = 1;
-                        material.clearcoatRoughness = 0.18;
-                        material.ior = 1.5;
-                        material.specularIntensity = 0.65;
+                inventory.push({
+                    mesh:object.name,
+                    material:m.name
+                });
+
+                if (/light|lamp|brake|reflector/.test(id)) {
+                    if (m.emissiveIntensity>1.0) {
+                        m.emissiveIntensity=0.8;
                     }
-
-                    reflectiveMaterials.add(material);
-
-                } else if (
-                    name.includes('glass') ||
-                    name.includes('window')
-                ) {
-                    material.color.setHex(0x15191c);
-                    material.metalness = 0;
-                    material.roughness = 0.12;
-                    material.envMapIntensity = 0.65;
-
-                    reflectiveMaterials.add(material);
-
-                } else if (
-                    name.includes('rubber') ||
-                    name.includes('tire') ||
-                    name.includes('tyre')
-                ) {
-                    material.color.setHex(0x171717);
-                    material.roughness = 0.92;
-                    material.metalness = 0;
-                    material.envMapIntensity = 0.15;
-
-                } else if (
-                    name.includes('exhaust') ||
-                    name.includes('chrome') ||
-                    name.includes('rim')
-                ) {
-                    material.metalness = 0.95;
-                    material.roughness = 0.28;
-                    material.envMapIntensity = 0.9;
-
-                    reflectiveMaterials.add(material);
-
-                } else if (
-                    name.includes('carbon') ||
-                    name.includes('diffuser')
-                ) {
-                    material.color.setHex(0x191919);
-                    material.roughness = 0.42;
-                    material.metalness = 0.05;
-                    material.envMapIntensity = 0.35;
-
-                    reflectiveMaterials.add(material);
+                    continue;
                 }
 
-                material.needsUpdate = true;
+                if (/tyre|tire|rubber/.test(id)) {
+                    m.color.setHex(0x171719);
+                    m.metalness=0;
+                    m.roughness=0.91;
+                    m.envMapIntensity=0.12;
+                }
+
+                else if (/exhaust|chrome|rim/.test(id)) {
+                    m.color.setHex(0x8b8b89);
+                    m.metalness=0.92;
+                    m.roughness=0.27;
+                    m.envMapIntensity=1.0;
+                }
+
+                else if (/grill|grille|intake|diffuser/.test(id)) {
+                    m.color.setHex(0x17191b);
+                    m.metalness=0.08;
+                    m.roughness=0.73;
+                    m.envMapIntensity=0.32;
+                }
+
+                else {
+                    m.envMapIntensity=0.65;
+                }
+
+                m.needsUpdate=true;
             }
         });
 
-        console.info(
-            '[APEX] Reflective car materials:',
-            reflectiveMaterials.size
-        );
+        console.table(inventory);
+        console.info('[APEX v0.8] Ferrari configured');
     }
 
-    function update() {
-        const model = car.shell.children[0];
-
-        if (model !== currentModel) {
-            currentModel = model;
-            configureMaterials();
-            lastCapture = -Infinity;
-        }
-
-        if (!reflectiveMaterials.size) return;
-
-        const now = performance.now();
-
-        // Capture at approximately 5 Hz.
-        if (now - lastCapture < 200) return;
-
-        lastCapture = now;
-
-        probe.position.copy(
-            car.group.getWorldPosition(
-                new THREE.Vector3()
-            )
-        );
-
-        probe.position.y += 0.9;
-
-        const hidden = [];
-
-        function hide(object) {
-            if (object.visible) {
-                hidden.push(object);
-                object.visible = false;
-            }
-        }
-
-        // Avoid self-reflections and recursive mirrors.
-        hide(car.group);
-
-        scene.traverse(object => {
-            if (
-                object.isReflector ||
-                object.type === 'Reflector' ||
-                object.getRenderTarget &&
-                object.isMesh
-            ) {
-                hide(object);
-            }
-        });
-
-        try {
-            probe.update(renderer, scene);
-
-            const next = pmrem.fromCubemap(
-                target.texture
-            );
-
-            for (const material of reflectiveMaterials) {
-                material.envMap = next.texture;
-                material.needsUpdate = true;
-            }
-
-            if (environment) environment.dispose();
-
-            environment = next;
-
-        } finally {
-            for (const object of hidden) {
-                object.visible = true;
-            }
-        }
-    }
-
-    return { update };
+    return {update};
 }

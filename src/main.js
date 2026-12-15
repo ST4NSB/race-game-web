@@ -1,3 +1,4 @@
+import { installSurfaceDetailV8 } from './surface-detail-v8.js';
 import { installAutomotiveLighting } from './automotive-lighting.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
@@ -20,16 +21,16 @@ const viewport=document.getElementById('viewport');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9da2a6);scene.fog=new THREE.FogExp2(0x9da2a6,.0026);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio,2.0));renderer.setSize(window.innerWidth,window.innerHeight);
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.88;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.86;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;viewport.appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(57,window.innerWidth/window.innerHeight,.14,1600);
-const sun=new THREE.DirectionalLight(0xe1e7ee,0.85);sun.position.set(-110,210,-85);sun.castShadow=true;
-sun.shadow.mapSize.set(4096,4096);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.camera.near=1;sun.shadow.camera.far=480;sun.shadow.bias=-.00015;sun.shadow.radius=4;sun.shadow.normalBias=.018;scene.add(sun,sun.target);
-scene.add(new THREE.HemisphereLight(0xc5cbd2,0x414838,0.12));
+const sun=new THREE.DirectionalLight(0xdce3ec,0.58);sun.position.set(-110,210,-85);sun.castShadow=true;
+sun.shadow.mapSize.set(4096,4096);sun.shadow.camera.left=-38;sun.shadow.camera.right=38;sun.shadow.camera.top=38;sun.shadow.camera.bottom=-38;sun.shadow.camera.near=1;sun.shadow.camera.far=480;sun.shadow.bias=-.00008;sun.shadow.radius=4;sun.shadow.normalBias=.008;scene.add(sun,sun.target);
+scene.add(new THREE.HemisphereLight(0xc4cdd6,0x343d2d,0.20));
 const track=buildTrack(scene);const car=buildCar();scene.add(car.group);
 upgradeCar(car);
 installOvercast(scene, renderer);
-installPhysicalSurfaces(scene);
+Promise.resolve(installPhysicalSurfaces(scene)).then(() => installSurfaceDetailV8(scene));
 const contactShadow=createContactShadow(scene);
 const automotiveLighting = installAutomotiveLighting(
     scene, renderer, car
@@ -51,7 +52,7 @@ const bloom=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.inner
 );
 
 gtao.updateGtaoMaterial({
-    radius: 0.65,
+    radius: 0.8,
     distanceExponent: 1.3,
     thickness: 0.8,
     scale: 1,
@@ -59,7 +60,7 @@ gtao.updateGtaoMaterial({
     screenSpaceRadius: false
 });
 
-gtao.blendIntensity = 0.65;
+gtao.blendIntensity = 0.68;
 composer.addPass(gtao);
 
 composer.addPass(new OutputPass());
@@ -105,7 +106,7 @@ function fixedUpdate(dt){
   forward.set(Math.sin(state.heading),0,Math.cos(state.heading));car.group.position.addScaledVector(forward,state.speed*dt);
   // Continuous track boundary collision.
   const boundary = track.nearest(car.group.position);
-  const limit = ROAD_HALF_WIDTH + 0.12;
+  const limit = ROAD_HALF_WIDTH - 0.85;
 
   if (Math.abs(boundary.offset) > limit) {
       const side = Math.sign(boundary.offset);
