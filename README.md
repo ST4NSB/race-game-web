@@ -1,49 +1,25 @@
 # APEX — Circuit One
 
-A small 3D browser racing prototype built with Three.js and Vite. It focuses on a single GT-inspired sports car, a closed racing circuit, responsive rear chase cameras and a cinematic, physically based presentation with shadows, procedural surface detail, tone mapping and restrained bloom.
+A desktop WebGL2 free-practice session on a closed rural circuit. This is a work in progress. See [visual results](GRAPHICS_ITERATIONS.md) for limitations.
 
-## Requirements
+## Local setup
 
-- Node.js 20.19+ or 22.12+
-- Recent desktop browser with WebGL 2 and a dedicated GPU recommended
+Use Node 22.12+ and a recent desktop browser.
 
-## Run locally
-
-```bash
-git clone https://github.com/ST4NSB/race-game-web.git
-cd race-game-web
-npm install
+```sh
+npm ci
+npm run assets
 npm run dev
 ```
 
-Open the `Local:` URL printed by Vite (normally http://localhost:5173).
+Open the Local URL printed by Vite. Existing local files are preserved. The asset command installs the Three.js Draco decoder and downloads checksum-verified CC0 terrain maps and sky. Supply the original licensed Ferrari model locally at `public/assets/ferrari.glb`. This file was already present on the development machine. It is excluded from distribution pending license confirmation. Without it the game uses the procedural prototype and the Ferrari review will fail. See [credits](ASSET_CREDITS.md).
 
-Build for static hosting:
+W or ↑ accelerates. S or ↓ brakes and reverses. A/D or ←/→ steer. C switches between two fixed chase views. R resets. F8 toggles ambient occlusion.
 
-```bash
-npm run build
-npm run preview
-```
+Use `?quality=high`, `?quality=ultra` (default) or `?quality=extreme`. For static hosting run `npm run build` then `npm run preview`. Check redistribution rights for all local assets before publishing dist.
 
-## Controls
+## Reproduce the review
 
-| Key | Action |
-| --- | --- |
-| W / ↑ | Accelerate |
-| S / ↓ | Brake / reverse |
-| A D / ← → | Steer |
-| C | Toggle chase cameras |
-| R | Reset to start |
+Install Chrome, run `npm run build`, then `npm run review -- 1920 ultra motion` or `npm run review -- 2560 ultra`. The test serves dist on loopback and writes PNGs and JSON under review. The optional motion sequence adds 60 JPEG frames. Review output is ignored by Git. The metrics include headless requestAnimationFrame intervals, CPU submission time, WebGL counters and GPU timer queries when supported. These short tests are sensitive to desktop load, refresh scheduling and shader warm-up.
 
-## Rendering and technical design
-
-- Three.js `WebGLRenderer` + high-resolution device pixel ratio cap, ACES tone mapping, soft directional shadow, hemispherical fill lighting, PBR and clearcoat car surfaces and selective bloom.
-- Densely tessellated custom body panel and transparent cabin, modeled aero details, spinning wheels, brakes, light clusters and road-edge barrier furniture.
-- Closed Catmull–Rom track with procedurally textured asphalt and terrain, runoff, dashed lane guides, striped kerbs, a start line and instanced grass blades.
-- Fixed 120 Hz gameplay integration, speed-sensitive bicycle steering, throttle drag, runoff friction, chase-camera smoothing, gear/speed readout and lap timing.
-
-This is a **prototype**, not a photorealistic production asset pipeline: the car is generated in code rather than imported from a professionally scanned high-poly mesh, the grass and asphalt use procedurally generated textures rather than scanned multi-channel PBR textures, and there is no ray-traced GI, HDR environment capture, suspension simulation or collision with barriers. High-end photorealism comparable to Afterlight requires a deliberate visual review with production-grade assets, HDR lighting and reflection solutions on the target hardware.
-
-## Licensing
-
-Source code is project-specific and supplied for the repository owner. Three.js (MIT), Vite (MIT), Google Fonts (subject to their respective open font licenses). No proprietary car logos or external models are used.
+See [architecture](ARCHITECTURE.md) and [graphics](GRAPHICS.md).

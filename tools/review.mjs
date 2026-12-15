@@ -117,15 +117,30 @@ try {
     assert.ok(test(s), key);
     assert.equal(s.error, 0);
   }
-  const lap = await p.evaluate(() => {
-    apex.view(null, .995);
+  const lap = await p.evaluate(async () => {
+    apex.view(null, 0.995);
     apex.advance(1900, []);
     apex.advance(175, ['KeyW']);
-    return {...apex.stats(),hud:document.querySelector('#best-lap').textContent};
+    await new Promise(requestAnimationFrame);
+    return { ...apex.stats(), hud: document.querySelector('#best-lap').textContent };
   });
-  assert.ok(Number.isFinite(lap.best) && lap.hud!=='-');
+  assert.ok(Number.isFinite(lap.best) && lap.hud !== '-');
   console.log('Timing', lap.elapsed, lap.progress, lap.best);
   await writeFile(dir + '/metrics.json', JSON.stringify({ report, errors, lap }, null, 2));
+  if (process.argv[4] === 'motion') {
+    await p.evaluate(() => apex.view(null, 0.06, 58));
+    for (let i = 0; i < 60; i++) {
+      const frame = await p.evaluate(async (i) => {
+        apex.advance(2, i >= 36 && i < 42 ? ['KeyD'] : ['KeyW']);
+        await new Promise(requestAnimationFrame);
+        const s = apex.stats();
+        if (s.error || Math.abs(s.distance - Math.hypot(8.7, 3.5)) > 1e-5 || s.fov !== 55)
+          throw Error('Motion regression');
+        return document.querySelector('#viewport canvas').toDataURL('image/jpeg', 0.95).split(',')[1];
+      }, i);
+      await writeFile(dir + '/motion-' + String(i).padStart(2, '0') + '.jpg', Buffer.from(frame, 'base64'));
+    }
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();
