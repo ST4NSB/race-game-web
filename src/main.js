@@ -1,3 +1,11 @@
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { installPhysicalSurfaces } from './physical-surfaces.js';
+
+import { createContactShadow, improveRoadSurface } from './realism.js';
+import { upgradeCar } from './realistic-car.js';
+import { installOvercast } from './weather.js';
+
 import * as THREE from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
@@ -8,18 +16,51 @@ import {buildCar} from './car.js';
 import './style.css';
 
 const viewport=document.getElementById('viewport');
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x9caeaa);scene.fog=new THREE.FogExp2(0x9caeaa,.00155);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9da2a6);scene.fog=new THREE.FogExp2(0x9da2a6,.0026);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.8));renderer.setSize(window.innerWidth,window.innerHeight);
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2.0));renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.95;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;viewport.appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(57,window.innerWidth/window.innerHeight,.14,1600);
-const sun=new THREE.DirectionalLight(0xfff0ce,3.8);sun.position.set(-110,210,-85);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.camera.near=1;sun.shadow.camera.far=480;sun.shadow.bias=-.00015;sun.shadow.normalBias=.018;scene.add(sun,sun.target);
-scene.add(new THREE.HemisphereLight(0xbde0f0,0x617447,2.25));
+const sun=new THREE.DirectionalLight(0xdce3ec,0.65);sun.position.set(-110,210,-85);sun.castShadow=true;
+sun.shadow.mapSize.set(4096,4096);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.camera.near=1;sun.shadow.camera.far=480;sun.shadow.bias=-.00015;sun.shadow.radius=4;sun.shadow.normalBias=.018;scene.add(sun,sun.target);
+scene.add(new THREE.HemisphereLight(0xc5cbd2,0x59604b,0.18));
 const track=buildTrack(scene);const car=buildCar();scene.add(car.group);
+upgradeCar(car);
+installOvercast(scene, renderer);
+installPhysicalSurfaces(scene);
+const contactShadow=createContactShadow(scene);
 const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),.2,.36,.91);composer.addPass(bloom);composer.addPass(new OutputPass());
+const bloom=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),.2,.36,.91);bloom.enabled=false;composer.addPass(bloom);const gtao = new GTAOPass(
+    scene,
+    camera,
+    window.innerWidth,
+    window.innerHeight
+);
+
+gtao.updateGtaoMaterial({
+    radius: 0.65,
+    distanceExponent: 1.3,
+    thickness: 0.8,
+    scale: 1,
+    samples: 16,
+    screenSpaceRadius: false
+});
+
+gtao.blendIntensity = 0.65;
+composer.addPass(gtao);
+
+composer.addPass(new OutputPass());
+
+const smaa = new SMAAPass();
+composer.addPass(smaa);
+
+// Press F8 to compare ambient occlusion.
+window.addEventListener('keydown', event => {
+    if (event.code === 'F8') {
+        gtao.enabled = !gtao.enabled;
+    }
+});
 const input=new Set();let running=false,cameraMode=0;
 const state={speed:0,heading:0,steer:0,progress:0,lastProgress:0,elapsed:0,lapStart:0,best:Infinity};
 const starting=track.pointAt(.06,0,.04);const startingTangent=track.tangentAt(.06);
@@ -35,7 +76,7 @@ const MAX_SPEED=82,ACCEL=15.5,BRAKE=29,DRAG=.0025,ROLLING=1.55;
 function fixedUpdate(dt){
   state.elapsed+=dt;
   const accelerator=input.has('KeyW')||input.has('ArrowUp');const braking=input.has('KeyS')||input.has('ArrowDown');
-  const steerInput=Number(input.has('KeyA')||input.has('ArrowLeft'))*-1+Number(input.has('KeyD')||input.has('ArrowRight'));
+  const steerInput=Number(input.has('KeyA')||input.has('ArrowLeft'))-Number(input.has('KeyD')||input.has('ArrowRight'));
   state.steer=THREE.MathUtils.damp(state.steer,steerInput,6.8,dt);
   const previous=state.speed;
   if(accelerator)state.speed+=ACCEL*(1-Math.max(0,state.speed)/MAX_SPEED*.48)*dt;
@@ -58,7 +99,7 @@ function fixedUpdate(dt){
   if(state.lastProgress>.92&&state.progress<.08&&state.speed>3){let lap=state.elapsed-state.lapStart;if(lap>15){state.best=Math.min(state.best,lap);state.lapStart=state.elapsed;}}
   const kph=Math.round(Math.abs(state.speed)*3.6);speedEl.textContent=String(kph).padStart(3,'0');fillEl.style.width=`${Math.min(100,kph/300*100)}%`;
   gearEl.textContent=state.speed<-.5?'R':state.speed<1?'N':String(Math.min(6,Math.max(1,Math.floor(kph/47)+1)));
-  lapEl.textContent=formatTime(state.elapsed-state.lapStart);bestEl.textContent=Number.isFinite(state.best)?formatTime(state.best):'—';
+  lapEl.textContent=formatTime(state.elapsed-state.lapStart);bestEl.textContent=Number.isFinite(state.best)?formatTime(state.best):'-';
 }
 function updateCamera(dt){
   const heading=state.heading;const dir=new THREE.Vector3(Math.sin(heading),0,Math.cos(heading));
@@ -73,6 +114,11 @@ function updateCamera(dt){
   sun.position.copy(car.group.position).add(new THREE.Vector3(-110,210,-85));sun.target.position.copy(car.group.position);sun.target.updateMatrixWorld();
 }
 let accumulator=0;function animate(){requestAnimationFrame(animate);const dt=Math.min(.05,clock.getDelta());if(running){accumulator+=dt;while(accumulator>=1/120){fixedUpdate(1/120);accumulator-=1/120;}}
-  updateCamera(dt);composer.render();}
+  contactShadow.position.x=car.group.position.x;
+contactShadow.position.z=car.group.position.z;
+contactShadow.rotation.z=state.heading;
+updateCamera(dt);
+composer.render();}
 window.addEventListener('resize',()=>{const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h);composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();});
 $('loading').classList.add('done');animate();
+
