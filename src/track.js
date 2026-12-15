@@ -188,7 +188,10 @@ function makeInstancedRoadside(scene) {
 export function buildTrack(scene){
   countryside(scene,{nearest,point,tangent,N,length:curve.getLength()});
   const gravel=texture(7,[92,86,74],[165,152,127]);gravel.repeat.set(1,36);
-  const verge=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH-4,ROAD_HALF_WIDTH+4,-.05,.17),new THREE.MeshStandardMaterial({name:'RacingGravel',map:gravel,color:0x81796a,roughness:1,side:THREE.DoubleSide}));verge.receiveShadow=true;scene.add(verge);
+  const verge=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH-4,ROAD_HALF_WIDTH+4,-.05,.17),new THREE.MeshStandardMaterial({name:'RacingGravel',map:gravel,color:0x81796a,roughness:1,side:THREE.DoubleSide}));const edgeDistance=[];
+  for(let i=0;i<=N;i++)edgeDistance.push(-13.1,13.1);
+  verge.geometry.setAttribute('lateral',new THREE.Float32BufferAttribute(edgeDistance,1));
+  verge.receiveShadow=true;scene.add(verge);
   const asphalt=texture(9,[42,44,43],[85,87,86]);asphalt.repeat.set(1,85);
   const road=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH,ROAD_HALF_WIDTH,.06,.12),new THREE.MeshStandardMaterial({name:'RacingAsphalt',map:asphalt,color:0x555b60,roughness:.29,metalness:.08,side:THREE.DoubleSide}));road.receiveShadow=true;scene.add(road);
   const path=[];
@@ -251,14 +254,14 @@ function addGrass(scene) {
         const z = Math.sin(angle);
 
         const height = 0.045 + random() * 0.09;
-        const width = 0.006 + random() * 0.005;
+        const width = 0.004 + random() * 0.003;
 
         const base = vertices.length / 3;
 
         vertices.push(
             -x*width, 0, -z*width,
              x*width, 0,  z*width,
-             x*0.035, height, z*0.035
+             x*.054, height, z*.054
         );
 
         indices.push(base,base+1,base+2);
@@ -285,7 +288,7 @@ function addGrass(scene) {
     const color = new THREE.Color();
 
     const chunkSize = 24;
-    const perChunk = 1150;
+    const perChunk = 3400;
 
     for (let base=0; base<N; base+=chunkSize) {
         for (const side of [-1,1]) {
@@ -299,7 +302,7 @@ function addGrass(scene) {
                 );
 
                 const offset = side*(
-                    ROAD_HALF_WIDTH + 4.5 + random()*3.5
+                    ROAD_HALF_WIDTH + 3.27 + random()**1.6*3.6
                 );
 
                 const p = point(i,offset,-0.067);
@@ -334,6 +337,7 @@ function addGrass(scene) {
             mesh.castShadow=false;
             mesh.receiveShadow=true;
             mesh.computeBoundingSphere();
+            mesh.name='Verge tufts';
 
             scene.add(mesh);
         }

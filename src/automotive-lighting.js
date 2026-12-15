@@ -6,7 +6,7 @@ export function finishCar(model, envMap) {
   const metal = (color, roughness, metalness = 0) =>
     new T.MeshStandardMaterial({ color, roughness, metalness, envMap, envMapIntensity: .91 });
   const paint = new T.MeshPhysicalMaterial({
-    name: 'Rosso', color: 0xc40706, roughness: .36, metalness: 0,
+    name: 'Rosso', color: 0xb70203, roughness: .36, metalness: 0,
     ior: 1.42, specularIntensity: .32, clearcoat: 1, clearcoatRoughness: .067,
     envMap, envMapIntensity: 1.04
   });
@@ -15,9 +15,9 @@ export function finishCar(model, envMap) {
     opacity: .63, depthWrite: false, envMap, envMapIntensity: 1.35
   });
   const red = metal(0x940304, .18);
-  red.emissive.setHex(0x620001);
+  red.emissive.setHex(0xa00001);
   const materials = {
-    body: paint, glass, lights_red: red, brakes: metal(0xa01108,.38,.22),
+    body: paint, glass, lights_red: red, brakes: red,
     lights: metal(0x92999c,.15,.8), leds: metal(0xc7c8bd,.23,.7),
     chrome: metal(0xc3c2bd,.18,.98), metal: metal(0x898783,.34,.92),
     tire: metal(0x242326,.83), rim: metal(0xb9b8b5,.23,.86),
@@ -28,6 +28,28 @@ export function finishCar(model, envMap) {
     leather: metal(0x221f1c,.71), interior_dark: metal(0x141416,.79),
     interior_light: metal(0x383435,.68), trim: metal(0x481112,.57)
   };
+  surfaceFinish(paint,'enamel',`
+    float detail=1.-smoothstep(.001,.006,length(fwidth(localPos)));
+    float peel=sin(2241.*localPos.x+495.*localPos.z)*sin(1431.*localPos.y+570.*localPos.z);
+    roughnessFactor+=.03*detail*peel;
+    diffuseColor.rgb*=1.+.014*detail*peel;
+  `);
+  surfaceFinish(materials.brake,'rotor',`
+    float r=length(localPos.yz);
+    float theta=atan(localPos.y,localPos.z);
+    float track=floor(r*78.);
+    vec2 cell=vec2(fract(theta*5.72958+track*.16)-.5,fract(r*78.)-.5);
+    float hole=(1.-smoothstep(.13,.25,length(cell*vec2(2.,1.))))*smoothstep(.10,.12,r);
+    float fade=1.-smoothstep(.001,.006,fwidth(r));
+    diffuseColor.rgb*=mix(.48,1.35,smoothstep(.095,.115,r))*(1.+fade*(.085*sin(r*1470.)-.98*hole));
+    roughnessFactor+=hole*fade*.45;
+  `);
+  surfaceFinish(materials.tire,'sidewall',`
+    float r=length(localPos.yz);
+    float groove=1.-smoothstep(.0008,.002,min(abs(r-.298),abs(r-.335)));
+    diffuseColor.rgb*=1.+.32*groove;
+    roughnessFactor-=.09*groove;
+  `);
   model.traverse(o => {
     if (!o.isMesh) return;
     const id = o.name.replace(/(_\d+|_[fr][lr])$/, '');
@@ -60,4 +82,22 @@ export function vehicleProbe(scene, renderer, car, contact, quality) {
     }
   }
   return { map: target.texture, update };
+}
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// The caliper follows steering but stays fixed while the disc rotates.
+export function caliper(pivot,side,front){
+  const block=new T.Mesh(new RoundedBoxGeometry(.082,.216,.095,3,.023),
+    new T.MeshStandardMaterial({color:0xb3160a,metalness:.25,roughness:.36}));
+  block.position.set(.007*side,0,front?.155:-.155);
+  block.castShadow=block.receiveShadow=true;
+  pivot.add(block);
+}
+
+function surfaceFinish(material,kind,fragment){
+  material.customProgramCacheKey=()=>kind;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalPos=position;');
+    shader.fragmentShader='varying vec3 localPos;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+fragment);
+  };
 }

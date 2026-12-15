@@ -1,3 +1,4 @@
+import {profiler} from './profiler.js';
 import {roadMirror} from './road-mirror.js';
 import { installSurfaceDetailV8 } from './surface-detail-v8.js';
 import { vehicleProbe } from './automotive-lighting.js';
@@ -66,10 +67,15 @@ gtao.updateGtaoMaterial({
 gtao.blendIntensity = 0.68;
 // The normal override would turn alpha-cut foliage and wire mesh into solid walls.
 const cutouts=scene.children.filter(o=>o.material?.transparent||o.material?.alphaTest);
+const tufts=scene.children.filter(o=>o.name==='Verge tufts');
 const renderAO=gtao.render.bind(gtao);
 gtao.render=(...args)=>{
   for(const o of cutouts)o.visible=false;
-  try {renderAO(...args)} finally {for(const o of cutouts)o.visible=true}
+  renderer.shadowMap.autoUpdate=false;
+  try {renderAO(...args)} finally {
+    renderer.shadowMap.autoUpdate=true;
+    for(const o of cutouts)o.visible=true
+  }
 };
 composer.addPass(gtao);
 
@@ -221,6 +227,17 @@ function updateCamera(dt) {
 }
 let review=null, cpu=0;
 renderer.info.autoReset=false;
+const profile=params.has('profile')?profiler(renderer):null;
+if(profile){
+  for(const [i,pass] of composer.passes.entries()){
+    const draw=pass.render.bind(pass);
+    pass.render=(...args)=>{
+      profile.begin(['scene','ao','output','smaa'][i]);
+      draw(...args);
+      profile.end();
+    };
+  }
+}
 if(params.has('inspect')){
   window.apex={
     view(pose,u=.06,speed=0){
@@ -238,7 +255,7 @@ if(params.has('inspect')){
     drive(){review=null;running=true},
     stats(){
       const gl=renderer.getContext();
-      return {cpu, ...renderer.info.render,...renderer.info.memory,
+      return {gpu:profile?.report(),cpu, ...renderer.info.render,...renderer.info.memory,
         error:gl.getError(),timer:!!gl.getExtension('EXT_disjoint_timer_query_webgl2'),
         offset:track.nearest(car.group.position).offset,
         distance:camera.position.distanceTo(car.group.position),fov:camera.fov,...state};
@@ -258,9 +275,15 @@ if(review){
   camera.fov=fov;
   camera.updateProjectionMatrix();
 }
+// Small verge blades are below one pixel in most secondary views.
+for(const o of tufts)o.visible=false;
 mirror.uniforms.filmEnabled.value=false;
+profile?.begin("probe");
 probe.update();
+profile?.begin("mirror");
 mirror.update();
+profile?.end();
+for(const o of tufts)o.visible=o.boundingSphere.center.distanceTo(camera.position)<100;
 mirror.uniforms.filmEnabled.value=true;
 composer.render();cpu=performance.now()-start;}
 window.addEventListener('resize',()=>{const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h);composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();});

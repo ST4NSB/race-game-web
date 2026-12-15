@@ -1,4 +1,4 @@
-import { finishCar } from './automotive-lighting.js';
+import { finishCar, caliper } from './automotive-lighting.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -60,6 +60,7 @@ export async function upgradeCar(car, envMap) {
 
             wheel.position.set(0, 0, 0);
             pivot.add(wheel);
+            caliper(pivot,Math.sign(pivot.position.x),name.includes('_f'));
 
             wheels.push({
                 pivot,

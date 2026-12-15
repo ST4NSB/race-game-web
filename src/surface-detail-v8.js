@@ -57,6 +57,9 @@ function surfaceShader(material, type, uniforms) {
         `,
 
         gravel: `
+            float margin=abs(vergeOffset)+.85*apexFBM(apexWorld.xz*1.7)+.33*apexNoise(apexWorld.xz*34.);
+            if(margin>13.12)discard;
+            diffuseColor.rgb*=1.-.48*smoothstep(12.55,13.12,margin);
             float stones=apexNoise(apexWorld.xz*44.0);
             float soil=apexFBM(apexWorld.xz*0.8);
 
@@ -150,6 +153,10 @@ function surfaceShader(material, type, uniforms) {
                 '#include <roughnessmap_fragment>\n'
                 +roughnessCode[type]
             );
+        }
+        if(type==='gravel'){
+            shader.vertexShader='attribute float lateral; varying float vergeOffset;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvergeOffset=lateral;');
+            shader.fragmentShader='varying float vergeOffset;\n'+shader.fragmentShader;
         }
         if(type==='asphalt')wetFilm(shader,uniforms);
     };
