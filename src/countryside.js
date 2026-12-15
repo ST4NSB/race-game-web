@@ -87,7 +87,8 @@ export function countryside(scene, { nearest, point, tangent, N, length }) {
   batches.forEach((trees, species) => {
     const g = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, species ? 0.575 + uv.getX(i) * 0.405 : 0.56 * uv.getX(i));
+    for (let i = 0; i < uv.count; i++)
+      uv.setX(i, species ? 0.58 + uv.getX(i) * 0.388 : 0.006 + 0.546 * uv.getX(i));
     const woods = new T.InstancedMesh(g, leaves, trees.length * 2);
     let id = 0;
     for (const { x, y, z, h, angle, shade } of trees) {
@@ -124,13 +125,21 @@ export function countryside(scene, { nearest, point, tangent, N, length }) {
     [458, -1],
   ]) {
     const b = s * 15;
-    box(i, b, 0.74, 3, 1.64, 4, frame);
-    box(i, b, 2.18, 2.94, 1.26, 3.94, 0x243138);
+    box(i, b, 0.16, 3.45, 0.42, 4.55, 0x908e84);
+    box(i, b, 0.92, 3, 1.26, 4, 0x566967);
+    box(i, b, 1.54, 3.19, 0.11, 4.19, siding);
+    box(i, b, 2.85, 3.51, 0.09, 4.52, frame);
+    for (const end of [-1, 1]) {
+      for (const x of [-0.48, 0.48]) box(i, b + x, 2.2, 0.056, 1.28, 0.08, siding, end * 1.98);
+      box(i, b, 0.95, 2.96, 0.14, 0.05, 0xd95619, end * 2.01);
+      box(i, b + 1.23, 1.5, 0.075, 2.94, 0.075, steel, end * 2.07);
+    }
+    box(i, b, 2.18, 2.94, 1.26, 3.94, 0x384f5c);
     box(i, b, 2.98, 3.65, 0.32, 4.65, siding);
     box(i, b, 3.17, 3.75, 0.09, 4.75, frame);
     for (const side of [-1, 1]) {
       for (let j = -2; j <= 2; j++) box(i, b + side * 1.49, 2.2, 0.09, 1.35, 0.09, siding, j);
-      for (let j = -1.9; j < 2; j += 0.18) box(i, b + side * 1.51, 0.7, 0.035, 1.55, 0.04, steel, j);
+      for (let j = -1.9; j < 2; j += 0.18) box(i, b + side * 1.51, 0.94, 0.035, 1.14, 0.04, steel, j);
     }
     box(i, b, 4.57, 0.048, 3, 0.048, steel);
     box(i, s * 10.83, 0.78, 0.62, 1.6, 1.05, 0xef580a);
@@ -201,20 +210,37 @@ export function countryside(scene, { nearest, point, tangent, N, length }) {
       const j = i % N,
         k = pos.length / 3;
       for (const y of [0.35, 3.65]) {
-        pos.push(...point(j, s * 10.96, y));
+        pos.push(...point(j, s * 11.06, y));
         uv.push(i * 2.7, y);
       }
       if (i < end) idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
-      if (i % 2 === 0) box(j, s * 11, 1.84, 0.085, 3.85, 0.085, steel);
+      if (i % 2 === 0) box(j, s * 11, 1.84, 0.105, 3.85, 0.105, steel);
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     scene.add(new T.Mesh(g, net));
+    for (const y of [0.96, 3.63]) {
+      const points = [];
+      for (let j = start; j <= end; j++) points.push(point(j % N, s * 11, y));
+      scene.add(
+        new T.Mesh(
+          new T.TubeGeometry(new T.CatmullRomCurve3(points), points.length * 2, 0.021, 6),
+          new T.MeshStandardMaterial({ color: steel, metalness: 0.7, roughness: 0.4 }),
+        ),
+      );
+    }
   }
   for (const [color, parts] of groups) {
-    const o = new T.Mesh(mergeGeometries(parts), new T.MeshStandardMaterial({ color, roughness: 0.65 }));
+    const o = new T.Mesh(
+      mergeGeometries(parts),
+      new T.MeshStandardMaterial({
+        color,
+        roughness: color === 0x384f5c ? 0.09 : 0.56,
+        metalness: color === steel ? 0.65 : 0,
+      }),
+    );
     o.castShadow = o.receiveShadow = true;
     scene.add(o);
   }

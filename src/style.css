@@ -5,3 +5,9 @@
 #viewport canvas {
     filter: none;
 }
+#pause{background:#12191cef;border:1px solid #ffffff36;color:white;padding:32px;width:min(380px,88vw);border-radius:8px;letter-spacing:.04em}
+#pause::backdrop{background:#06090c88;backdrop-filter:blur(5px)}
+#pause strong{font:800 26px Outfit,sans-serif}
+#pause label{display:flex;justify-content:space-between;margin:22px 0;accent-color:#e6f56c}
+#pause button{font-weight:bold;font-size:12px;padding:14px 0;width:48%;background:#e6f56c;cursor:pointer;border:none}
+#pause #restart{background:#ffffff18;color:white;margin-left:4%}

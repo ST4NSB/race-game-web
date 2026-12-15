@@ -98,7 +98,7 @@ try {
     };
   });
   console.log(report);
-  assert.ok(report.distance[1] - report.distance[0] < 1e-5 && report.stats.fov === 55);
+  assert.ok(report.distance[1] - report.distance[0] < 1e-5 && report.stats.fov === 62);
   assert.ok(report.maxOffset < 9.2);
   await p.keyboard.up('w');
   await p.keyboard.press('r');
@@ -117,6 +117,32 @@ try {
     assert.ok(test(s), key);
     assert.equal(s.error, 0);
   }
+  await p.keyboard.press('Escape');
+  const frozen = await p.evaluate(() => apex.stats().elapsed);
+  await p.waitForTimeout(250);
+  assert.equal(await p.evaluate(() => apex.stats().elapsed), frozen);
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => {
+    apex.view(null, 0.06, 18);
+    apex.advance(200, ['Space']);
+  });
+  assert.equal(await p.evaluate(() => apex.stats().speed), 0);
+  await shot('brake');
+  const impact = await p.evaluate(() => {
+    apex.view(null, .06, 58);
+    let loss=0, peak=0, maxOffset=0, previous=58;
+    for(let i=0;i<420;i++){
+      apex.advance(1,['KeyW']);
+      const s=apex.stats();
+      maxOffset=Math.max(maxOffset,Math.abs(s.offset));
+      peak=Math.max(peak,s.impact);
+      loss=Math.max(loss,previous-s.speed);
+      previous=s.speed;
+    }
+    return {loss,peak,maxOffset};
+  });
+  console.log('Rail contact',impact);
+  assert.ok(impact.maxOffset<9.2 && impact.peak>0 && impact.loss>0);
   const lap = await p.evaluate(async () => {
     apex.view(null, 0.995);
     apex.advance(1900, []);
@@ -134,7 +160,7 @@ try {
         apex.advance(2, i >= 36 && i < 42 ? ['KeyD'] : ['KeyW']);
         await new Promise(requestAnimationFrame);
         const s = apex.stats();
-        if (s.error || Math.abs(s.distance - Math.hypot(8.7, 3.5)) > 1e-5 || s.fov !== 55)
+        if (s.error || Math.abs(s.distance - Math.hypot(5.1, 1.65)) > 1e-5 || s.fov !== 62)
           throw Error('Motion regression');
         return document.querySelector('#viewport canvas').toDataURL('image/jpeg', 0.95).split(',')[1];
       }, i);

@@ -57,6 +57,8 @@ export function finishCar(model, envMap) {
     paint,
     'enamel',
     `
+    // The imported body includes a thin painted lip along the black windscreen seal.
+    if(localPos.z>.465 && localPos.x<0.) diffuseColor.rgb=vec3(.006);
     float detail=1.-smoothstep(.001,.006,length(fwidth(localPos)));
     float peel=sin(2241.*localPos.x+495.*localPos.z)*sin(1431.*localPos.y+570.*localPos.z);
     roughnessFactor+=.03*detail*peel;

@@ -1,5 +1,7 @@
 # Asset inventory
 
+- [Seated racing driver by Innerscene](https://www.innerscene.com/tools/library/3d-parts/race-car-driver-in-suit-and-full-face-helmet-upright-saloon-572929c6) — CC0-1.0, original GLB in public/driver.glb. Scaled, positioned and animated by mesh group at runtime.
+
 The working copy had an untracked public/assets directory at 390bf92. No original binaries from that directory are included in the commits. tools/assets.json records exact sources and SHA-256 checksums. The installer skips existing files. The following [Poly Haven CC0 assets](https://polyhaven.com/license) matched the provider's metadata byte for byte. Only local filenames changed.
 
 | Asset and source | Creator | Use |

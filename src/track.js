@@ -115,14 +115,18 @@ function makeInstancedRoadside(scene) {
 
     // Corrugated W-profile galvanized guardrail.
     const profile = [
-      [-0.04, 0.36],
+      [0.045, 0.345],
+      [-0.04, 0.35],
+      [-0.04, 0.384],
       [0.1, 0.42],
       [0.13, 0.5],
       [-0.03, 0.59],
       [-0.03, 0.65],
       [0.13, 0.74],
       [0.1, 0.82],
-      [-0.04, 0.88],
+      [-0.04, 0.86],
+      [-0.04, 0.884],
+      [0.045, 0.89],
     ];
 
     const vertices = [];
@@ -156,14 +160,15 @@ function makeInstancedRoadside(scene) {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
 
-    const rail = new THREE.Mesh(geometry, steel);
+    const rail = new THREE.Mesh(geometry.toNonIndexed(), steel);
+    rail.geometry.computeVertexNormals();
     rail.castShadow = true;
     rail.receiveShadow = true;
     scene.add(rail);
 
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1.05, 0.22), darkSteel, N);
 
-    const bolts = new THREE.InstancedMesh(new THREE.SphereGeometry(0.038, 8, 6), steel, N * 2);
+    const bolts = new THREE.InstancedMesh(new THREE.SphereGeometry(0.026, 12, 8), steel, N * 2);
 
     const reflectors = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.06, 0.1, 0.15),
@@ -180,14 +185,14 @@ function makeInstancedRoadside(scene) {
       posts.setMatrixAt(i, dummy.matrix);
 
       for (let b = 0; b < 2; b++) {
-        dummy.position.copy(point(i, offset - side * 0.036, 0.381 + b * 0.24));
+        dummy.position.copy(point(i, offset - side * 0.034, 0.37 + b * 0.245));
 
         dummy.updateMatrix();
         bolts.setMatrixAt(i * 2 + b, dummy.matrix);
       }
 
       if (i % 4 === 0) {
-        dummy.position.copy(point(i, offset - side * 0.07, 0.826));
+        dummy.position.copy(point(i, offset - side * 0.045, 0.866));
 
         dummy.updateMatrix();
 
@@ -370,8 +375,8 @@ function addGrass(scene) {
     const x = Math.cos(angle);
     const z = Math.sin(angle);
 
-    const height = 0.035 + random() * 0.066;
-    const width = 0.004 + random() * 0.003;
+    const height = 0.028 + random() * 0.059;
+    const width = 0.003 + random() * 0.002;
 
     const base = vertices.length / 3;
 
@@ -421,7 +426,7 @@ function addGrass(scene) {
         dummy.updateMatrix();
         mesh.setMatrixAt(j, dummy.matrix);
 
-        color.setHSL(0.17 + random() * 0.065, 0.32 + random() * 0.18, 0.085 + random() * 0.08);
+        color.setHSL(0.17 + random() * 0.065, 0.32 + random() * 0.18, 0.075 + random() * 0.055);
 
         mesh.setColorAt(j, color);
       }

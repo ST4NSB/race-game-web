@@ -24,12 +24,19 @@
         <div class="session-details"><span class="small-label">TRACK SESSION</span><strong>FIELD CIRCUIT</strong><span class="session-sub">01 / FREE PRACTICE</span></div>
         <div class="lap-board"><span class="small-label">LAP TIME</span><strong id="lap-time">00:00.000</strong><span class="last-lap">BEST <span id="best-lap">—</span></span></div>
         <div class="speed-unit"><div class="speed-number" id="speed">000</div><div class="speed-bottom"><span>KM/H</span><span class="gear" id="gear">N</span></div><div class="speed-line"><div id="speed-fill"></div></div></div>
-        <div class="hint"><span>W / ↑ <b>ACCELERATE</b></span><span>S / ↓ <b>BRAKE</b></span><span>A D / ← → <b>STEER</b></span><span>R <b>RESET</b></span><span>C <b>CAMERA</b></span></div>
+        <div class="hint"><span>W / ↑ <b>ACCELERATE</b></span><span>S / ↓ <b>BRAKE</b></span><span>A D / ← → <b>STEER</b></span><span>R <b>RESET</b></span><span>SPACE <b>HANDBRAKE</b></span><span>ESC <b>PAUSE</b></span></div>
       </div>
       <div class="footer-line"><span>APEX MOTORSPORT LAB</span><span id="footer-status">INTERACTIVE DRIVING STUDY</span><span>© 2026 APEX</span></div>
       <div id="loading" class="loading">PREPARING THE CIRCUIT<span class="loading-dots">...</span></div>
     </div>
     <script type="module" src="/src/main.js"></script>
-  </body>
+  <dialog id="pause">
+    <strong>SESSION PAUSED</strong>
+    <label>Volume <input type="range" id="volume" value="45" aria-label="Volume"></label>
+    <label>Grip assist <input type="checkbox" id="assist" checked></label>
+    <label>Ambient occlusion <input type="checkbox" id="ao" checked></label>
+    <label>Render scale <select id="scale"><option value="1">100%</option><option value=".85">85%</option><option value=".7">70%</option></select></label>
+    <button id="resume">RESUME</button><button id="restart">RESTART</button>
+    </dialog></body>
 </html>
 

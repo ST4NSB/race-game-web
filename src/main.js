@@ -1,3 +1,6 @@
+import { drive, initialize } from './driving.js';
+import { driver } from './driver.js';
+import { engine } from './audio.js';
 import { profiler } from './profiler.js';
 import { roadMirror } from './road-mirror.js';
 import { finishSurfaces } from './surfaces.js';
@@ -74,7 +77,15 @@ const ready = Promise.all([
   upgradeCar(car, probe.map),
 ]);
 
-const composer = new EffectComposer(renderer);
+const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+const composer = new EffectComposer(
+  renderer,
+  new THREE.WebGLRenderTarget(size.x, size.y, {
+    type: THREE.HalfFloatType,
+    samples: quality.cube === 128 ? 2 : 4,
+  }),
+);
+composer.setSize(innerWidth, innerHeight);
 
 composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
@@ -92,15 +103,18 @@ gtao.blendIntensity = 0.68;
 // The normal override would turn alpha-cut foliage and wire mesh into solid walls.
 const cutouts = scene.children.filter((o) => o.material?.transparent || o.material?.alphaTest);
 const tufts = scene.children.filter((o) => o.name === 'Verge tufts');
+cutouts.push(...tufts);
+gtao.normalMaterial.side = THREE.DoubleSide;
 const renderAO = gtao.render.bind(gtao);
 gtao.render = (...args) => {
+  const visibility = cutouts.map((o) => o.visible);
   for (const o of cutouts) o.visible = false;
   renderer.shadowMap.autoUpdate = false;
   try {
     renderAO(...args);
   } finally {
     renderer.shadowMap.autoUpdate = true;
-    for (const o of cutouts) o.visible = true;
+    cutouts.forEach((o, i) => (o.visible = visibility[i]));
   }
 };
 composer.addPass(gtao);
@@ -113,12 +127,13 @@ composer.addPass(smaa);
 // Press F8 to compare ambient occlusion.
 window.addEventListener('keydown', (event) => {
   if (event.code === 'F8') {
-    gtao.enabled = !gtao.enabled;
+    $('ao').checked = gtao.enabled = !gtao.enabled;
   }
 });
 const input = new Set();
 let running = false,
-  cameraMode = 0;
+  audio,
+  poseDriver;
 const state = {
   speed: 0,
   heading: 0,
@@ -136,6 +151,7 @@ function reset() {
   car.group.position.copy(starting);
   state.heading = Math.atan2(startingTangent.x, startingTangent.z);
   car.group.rotation.y = state.heading;
+  initialize(state);
   state.speed = 0;
   state.steer = 0;
   state.progress = 0.06;
@@ -156,88 +172,55 @@ function formatTime(seconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
 }
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && running) {
+    e.preventDefault();
+    if (!e.repeat) pauseGame(!$('pause').open);
+    return;
+  }
+  if ($('pause').open) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   input.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyR') reset();
-  if (e.code === 'KeyC') cameraMode = (cameraMode + 1) % 2;
 });
 window.addEventListener('keyup', (e) => input.delete(e.code));
 window.addEventListener('blur', () => input.clear());
+function pauseGame(on) {
+  input.clear();
+  if (on) $('pause').showModal();
+  else $('pause').close();
+  audio?.pause(on);
+}
+$('pause').oncancel = (e) => {
+  e.preventDefault();
+  pauseGame(false);
+};
+$('resume').onclick = () => pauseGame(false);
+$('restart').onclick = () => {
+  reset();
+  chaseInitialized = false;
+  pauseGame(false);
+};
+$('ao').onchange = (e) => (gtao.enabled = e.target.checked);
+$('scale').onchange = (e) => {
+  const ratio = Number(e.target.value) * Math.min(devicePixelRatio, quality.dpr);
+  renderer.setPixelRatio(ratio);
+  composer.setPixelRatio(ratio);
+};
 $('start').addEventListener('click', () => {
   $('welcome').classList.add('dismissed');
   $('hud').classList.remove('hidden');
   $('footer-status').textContent = 'FREE PRACTICE / ACTIVE';
+  audio ??= engine();
   running = true;
   reset();
 });
 const cameraTarget = new THREE.Vector3(),
-  forward = new THREE.Vector3(),
   clock = new THREE.Timer();
-const MAX_SPEED = 82,
-  ACCEL = 15.5,
-  BRAKE = 29,
-  DRAG = 0.0025,
-  ROLLING = 1.55;
 function fixedUpdate(dt) {
   state.elapsed += dt;
-  const accelerator = input.has('KeyW') || input.has('ArrowUp');
-  const braking = input.has('KeyS') || input.has('ArrowDown');
-  const steerInput =
-    Number(input.has('KeyA') || input.has('ArrowLeft')) -
-    Number(input.has('KeyD') || input.has('ArrowRight'));
-  state.steer = THREE.MathUtils.damp(state.steer, steerInput, 6.8, dt);
   const previous = state.speed;
-  if (accelerator) state.speed += ACCEL * (1 - (Math.max(0, state.speed) / MAX_SPEED) * 0.48) * dt;
-  if (braking) state.speed -= BRAKE * dt;
-  if (!accelerator) state.speed -= Math.sign(state.speed) * ROLLING * dt;
-  state.speed -= Math.sign(state.speed) * DRAG * state.speed * state.speed * dt;
-  if (Math.abs(state.speed) < 0.035) state.speed = 0;
-  state.speed = THREE.MathUtils.clamp(state.speed, -8, MAX_SPEED);
-  const onTrack = track.nearest(car.group.position);
-  const offroad = Math.abs(onTrack.offset) > ROAD_HALF_WIDTH + 1.6;
-  if (offroad) {
-    state.speed *= Math.exp(-1.75 * dt);
-  }
-  // Speed-sensitive steering and a small understeer response rather than an arcade rotation.
-  const actualSteer = state.steer * (0.57 / (1 + Math.abs(state.speed) * 0.017));
-  state.heading += (Math.tan(actualSteer) / 2.65) * state.speed * dt;
-  forward.set(Math.sin(state.heading), 0, Math.cos(state.heading));
-  car.group.position.addScaledVector(forward, state.speed * dt);
-  // Continuous track boundary collision.
-  const boundary = track.nearest(car.group.position);
-  // Project the vehicle footprint onto the rail normal, even in a sideways impact.
-  const across = Math.abs(forward.x * boundary.tangent.z - forward.z * boundary.tangent.x);
-  const reach = 2.27 * across + 1.06 * Math.abs(forward.dot(boundary.tangent));
-  const limit = ROAD_HALF_WIDTH + 1.1 - reach;
-
-  if (Math.abs(boundary.offset) > limit) {
-    const side = Math.sign(boundary.offset);
-
-    const normal = new THREE.Vector3(-boundary.tangent.z, 0, boundary.tangent.x);
-
-    const excess = Math.abs(boundary.offset) - limit;
-
-    car.group.position.addScaledVector(normal, -side * excess);
-
-    const velocity = new THREE.Vector3(Math.sin(state.heading), 0, Math.cos(state.heading)).multiplyScalar(
-      state.speed,
-    );
-
-    const outward = velocity.dot(normal) * side;
-
-    if (outward > 0) {
-      velocity.addScaledVector(normal, -side * outward * 1.08);
-
-      const reverse = state.speed < 0 ? -1 : 1;
-      state.speed = velocity.length() * reverse * 0.82;
-
-      if (velocity.lengthSq() > 0.04) {
-        state.heading = Math.atan2(velocity.x * reverse, velocity.z * reverse);
-      }
-    }
-  }
-
+  const actualSteer = drive(state, car.group.position, track, input, dt, $('assist').checked);
   car.group.rotation.y = state.heading;
   car.shell.rotation.z = THREE.MathUtils.damp(
     car.shell.rotation.z,
@@ -262,12 +245,7 @@ function fixedUpdate(dt) {
   const kph = Math.round(Math.abs(state.speed) * 3.6);
   speedEl.textContent = String(kph).padStart(3, '0');
   fillEl.style.width = `${Math.min(100, (kph / 300) * 100)}%`;
-  gearEl.textContent =
-    state.speed < -0.5
-      ? 'R'
-      : state.speed < 1
-        ? 'N'
-        : String(Math.min(6, Math.max(1, Math.floor(kph / 47) + 1)));
+  gearEl.textContent = state.speed < -0.5 ? 'R' : state.speed < 1 ? 'N' : String(state.gear);
   lapEl.textContent = formatTime(state.elapsed - state.lapStart);
   bestEl.textContent = Number.isFinite(state.best) ? formatTime(state.best) : '-';
 }
@@ -287,8 +265,8 @@ function updateCamera(dt) {
 
   chaseDirection.lerp(dir, 1 - Math.exp(-12 * dt)).normalize();
 
-  const distance = cameraMode === 0 ? 8.7 : 5.1;
-  const height = cameraMode === 0 ? 3.5 : 1.65;
+  const distance = 5.1;
+  const height = 1.65;
 
   camera.position.copy(car.group.position).addScaledVector(chaseDirection, -distance);
 
@@ -300,7 +278,7 @@ function updateCamera(dt) {
 
   camera.lookAt(cameraTarget);
 
-  camera.fov = cameraMode === 0 ? 55 : 62;
+  camera.fov = 62;
   camera.updateProjectionMatrix();
 
   sun.position.copy(car.group.position).add(new THREE.Vector3(-110, 210, -85));
@@ -327,7 +305,7 @@ if (params.has('inspect')) {
     view(pose, u = 0.06, speed = 0) {
       running = false;
       reset();
-      cameraMode = 0;
+
       car.group.position.copy(track.pointAt(u, 0, 0.061));
       const t = track.tangentAt(u);
       car.group.rotation.y = state.heading = Math.atan2(t.x, t.z);
@@ -371,6 +349,7 @@ function animate() {
   const start = performance.now();
   clock.update();
   const dt = Math.min(0.05, clock.getDelta());
+  if ($('pause').open) return;
   if (running) {
     accumulator += dt;
     while (accumulator >= 1 / 120) {
@@ -378,6 +357,9 @@ function animate() {
       accumulator -= 1 / 120;
     }
   }
+  poseDriver?.(state.steer);
+  if (car.lamps) car.lamps.emissiveIntensity = state.braking ? 4 : 0.48;
+  audio?.update(state, $('volume').valueAsNumber / 100);
   contactShadow.position.x = car.group.position.x;
   contactShadow.position.z = car.group.position.z;
   contactShadow.rotation.z = -state.heading;
@@ -412,7 +394,9 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
 });
 ready
-  .then(() => {
+  .then(async () => {
+    poseDriver = await driver(car);
+    car.lamps = car.shell.getObjectByName('brakes')?.material;
     $('loading').classList.add('done');
     animate();
   })
