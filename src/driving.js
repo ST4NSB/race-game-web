@@ -73,7 +73,7 @@ export function drive(s, p, track, keys, dt, assist, car = italia) {
   velocity.copy(forward).multiplyScalar(s.speed).addScaledVector(left, s.slide);
   p.addScaledVector(velocity, dt);
   const { offset, tangent: t } = track.nearest(p),
-    sign = Math.sign(offset);
+    sign = -Math.sign(offset); // Inward rail normal
   const nx = -t.z * sign,
     nz = t.x * sign;
   const across = nx * forward.x + nz * forward.z;

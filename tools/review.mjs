@@ -69,6 +69,7 @@ try {
   });
   await p.keyboard.down('w');
   const report = await p.evaluate(async () => {
+    await new Promise(requestAnimationFrame); // Discard the previous inspection pose.
     const gl = document.querySelector('canvas').getContext('webgl2');
     let frames = [],
       cpu = [],
