@@ -58,7 +58,11 @@ async function applySurface(mesh, kind) {
     const scale = kind === 'asphalt' ? 3.5 :
                   kind === 'grass' ? 3.0 : 2.2;
 
-    worldUV(mesh, scale);
+    if(kind==='asphalt'){
+        const path=mesh.geometry.attributes.path;
+        const uv=mesh.geometry.attributes.uv;
+        for(let i=0;i<uv.count;i++)uv.setXY(i,path.getX(i)/5.8,path.getY(i)*215/path.getY(path.count-1));
+    }else worldUV(mesh,scale);
 
     if (color) {
         material.map = color;
@@ -71,9 +75,9 @@ async function applySurface(mesh, kind) {
     material.bumpMap = null;
 
     const tint = {
-        asphalt: 0xc3c5c6,
+        asphalt: 0x999da0,
         grass: 0x748e62,
-        gravel: 0x898273
+        gravel: 0x988875
     };
 
     // Existing generated color textures are already tinted.
@@ -122,10 +126,6 @@ export async function installPhysicalSurfaces(scene) {
     });
 
     await Promise.all(jobs);
-
-    // No full-track planar reflector in this version.
-    // We will restore localized puddle reflections later,
-    // with an explicitly controlled render pass.
 
     console.info('[APEX] PBR surfaces ready');
 }

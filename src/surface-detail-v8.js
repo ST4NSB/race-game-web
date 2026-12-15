@@ -1,3 +1,4 @@
+import {wetFilm} from './road-mirror.js';
 import * as THREE from 'three';
 
 const noise = `
@@ -27,21 +28,18 @@ float apexFBM(vec2 p) {
 }
 `;
 
-function surfaceShader(material, type) {
+function surfaceShader(material, type, uniforms) {
 
     const colorCode = {
         asphalt: `
-            float wet= smoothstep(
-                0.39,0.68,
-                apexFBM(apexWorld.xz*0.19)
-            );
-
-            float aggregate=apexNoise(apexWorld.xz*95.0);
-            float patches=apexFBM(apexWorld.xz*0.65);
-
-            diffuseColor.rgb *= mix(1.0,0.57,wet);
-            diffuseColor.rgb *= mix(0.82,1.08,patches);
-            diffuseColor.rgb *= mix(0.92,1.06,aggregate);
+            float lane=abs(trackPos.x-2.7*sin(trackPos.y*.022));
+            float rubber=1.-smoothstep(.17,.78,abs(lane-.86));
+            float patches=apexFBM(apexWorld.xz*.61);
+            float wet=smoothstep(.35,.68,apexFBM(trackPos*vec2(.49,.12))+.19*(patches-.5)-.12*rubber);
+            float seam=smoothstep(.016,.052,abs(abs(trackPos.x)-3.4));
+            diffuseColor.rgb *= mix(.86,1.14,patches)*mix(.7,1.,seam);
+            diffuseColor.rgb *= (1.-.19*rubber)*mix(1.,.51,wet);
+            diffuseColor.rgb *= 1.-.26*smoothstep(8.2,9.1,abs(trackPos.x));
         `,
 
         grass: `
@@ -153,13 +151,14 @@ function surfaceShader(material, type) {
                 +roughnessCode[type]
             );
         }
+        if(type==='asphalt')wetFilm(shader,uniforms);
     };
 
     material.customProgramCacheKey=()=>`apex-v8-${type}`;
     material.needsUpdate=true;
 }
 
-export function installSurfaceDetailV8(scene) {
+export function installSurfaceDetailV8(scene,uniforms) {
 
     const processed=new Set();
 
@@ -216,7 +215,7 @@ export function installSurfaceDetailV8(scene) {
         }
 
         if (type) {
-            surfaceShader(m,type);
+            surfaceShader(m,type,uniforms);
             processed.add(m);
         }
     });

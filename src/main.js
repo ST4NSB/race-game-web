@@ -1,3 +1,4 @@
+import {roadMirror} from './road-mirror.js';
 import { installSurfaceDetailV8 } from './surface-detail-v8.js';
 import { vehicleProbe } from './automotive-lighting.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -36,9 +37,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,quality.dpr));
 sun.shadow.mapSize.setScalar(quality.shadow);
 const contactShadow=createContactShadow(scene);
 const probe=vehicleProbe(scene,renderer,car,contactShadow,quality);
+const mirror=roadMirror(scene,renderer,camera,quality.cube===128?.33:quality.cube===256?.55:.85);
 const ready=Promise.all([
   installOvercast(scene,renderer),
-  installPhysicalSurfaces(scene).then(()=>installSurfaceDetailV8(scene)),
+  installPhysicalSurfaces(scene).then(()=>installSurfaceDetailV8(scene,mirror.uniforms)),
   upgradeCar(car,probe.map)
 ]);
 
@@ -114,7 +116,10 @@ function fixedUpdate(dt){
   forward.set(Math.sin(state.heading),0,Math.cos(state.heading));car.group.position.addScaledVector(forward,state.speed*dt);
   // Continuous track boundary collision.
   const boundary = track.nearest(car.group.position);
-  const limit = ROAD_HALF_WIDTH - 0.85;
+  // Project the vehicle footprint onto the rail normal, even in a sideways impact.
+  const across=Math.abs(forward.x*boundary.tangent.z-forward.z*boundary.tangent.x);
+  const reach=2.27*across+1.06*Math.abs(forward.dot(boundary.tangent));
+  const limit = ROAD_HALF_WIDTH + 1.10 - reach;
 
   if (Math.abs(boundary.offset) > limit) {
       const side = Math.sign(boundary.offset);
@@ -214,12 +219,49 @@ function updateCamera(dt) {
     sun.target.position.copy(car.group.position);
     sun.target.updateMatrixWorld();
 }
-let accumulator=0;function animate(){requestAnimationFrame(animate);clock.update();const dt=Math.min(.05,clock.getDelta());if(running){accumulator+=dt;while(accumulator>=1/120){fixedUpdate(1/120);accumulator-=1/120;}}
+let review=null, cpu=0;
+renderer.info.autoReset=false;
+if(params.has('inspect')){
+  window.apex={
+    view(pose,u=.06,speed=0){
+      running=false;
+      reset();
+      cameraMode=0;
+      car.group.position.copy(track.pointAt(u,0,.061));
+      const t=track.tangentAt(u);
+      car.group.rotation.y=state.heading=Math.atan2(t.x,t.z);
+      state.progress=u;
+      state.speed=speed;
+      chaseInitialized=false;
+      review=pose;
+    },
+    drive(){review=null;running=true},
+    stats(){
+      const gl=renderer.getContext();
+      return {cpu, ...renderer.info.render,...renderer.info.memory,
+        error:gl.getError(),timer:!!gl.getExtension('EXT_disjoint_timer_query_webgl2'),
+        offset:track.nearest(car.group.position).offset,
+        distance:camera.position.distanceTo(car.group.position),fov:camera.fov,...state};
+    }
+  };
+}
+let accumulator=0;function animate(){requestAnimationFrame(animate);renderer.info.reset();const start=performance.now();clock.update();const dt=Math.min(.05,clock.getDelta());if(running){accumulator+=dt;while(accumulator>=1/120){fixedUpdate(1/120);accumulator-=1/120;}}
   contactShadow.position.x=car.group.position.x;
 contactShadow.position.z=car.group.position.z;
 contactShadow.rotation.z=-state.heading;
 updateCamera(dt);
+if(review){
+  const [from,to,fov]=review;
+  const local=p=>car.group.localToWorld(new THREE.Vector3(...p));
+  camera.position.copy(local(from));
+  camera.lookAt(local(to));
+  camera.fov=fov;
+  camera.updateProjectionMatrix();
+}
+mirror.uniforms.filmEnabled.value=false;
 probe.update();
-composer.render();}
+mirror.update();
+mirror.uniforms.filmEnabled.value=true;
+composer.render();cpu=performance.now()-start;}
 window.addEventListener('resize',()=>{const w=window.innerWidth,h=window.innerHeight;renderer.setSize(w,h);composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();});
 ready.then(()=>{ $('loading').classList.add('done');animate(); });

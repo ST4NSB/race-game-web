@@ -132,7 +132,7 @@ function makeInstancedRoadside(scene) {
         );
 
         const reflectors = new THREE.InstancedMesh(
-            new THREE.BoxGeometry(0.035, 0.10, 0.15),
+            new THREE.BoxGeometry(0.06, 0.10, 0.15),
             reflectorMaterial,
             N / 4
         );
@@ -155,8 +155,8 @@ function makeInstancedRoadside(scene) {
                 dummy.position.copy(
                     point(
                         i,
-                        offset - side * 0.06,
-                        0.46 + b * 0.30
+                        offset - side * 0.036,
+                        0.381 + b * 0.24
                     )
                 );
 
@@ -166,7 +166,7 @@ function makeInstancedRoadside(scene) {
 
             if (i % 4 === 0) {
                 dummy.position.copy(
-                    point(i, offset - side * 0.12, 0.95)
+                    point(i, offset - side * 0.07, 0.826)
                 );
 
                 dummy.updateMatrix();
@@ -191,91 +191,48 @@ export function buildTrack(scene){
   const verge=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH-4,ROAD_HALF_WIDTH+4,-.05,.17),new THREE.MeshStandardMaterial({name:'RacingGravel',map:gravel,color:0x81796a,roughness:1,side:THREE.DoubleSide}));verge.receiveShadow=true;scene.add(verge);
   const asphalt=texture(9,[42,44,43],[85,87,86]);asphalt.repeat.set(1,85);
   const road=new THREE.Mesh(bandGeometry(-ROAD_HALF_WIDTH,ROAD_HALF_WIDTH,.06,.12),new THREE.MeshStandardMaterial({name:'RacingAsphalt',map:asphalt,color:0x555b60,roughness:.29,metalness:.08,side:THREE.DoubleSide}));road.receiveShadow=true;scene.add(road);
-  const white=new THREE.MeshStandardMaterial({color:0xb8b9b4,roughness:.72,side:THREE.DoubleSide});
+  const path=[];
+  for(let i=0;i<=N;i++)for(const side of [-1,1])path.push(side*ROAD_HALF_WIDTH,i*curve.getLength()/N);
+  road.geometry.setAttribute('path',new THREE.Float32BufferAttribute(path,2));
+  const white=new THREE.MeshStandardMaterial({name:'TrackConcrete',color:0xc2c1b6,roughness:.65,side:THREE.DoubleSide});
   for(const side of [-1,1]){
-    const edge=new THREE.Mesh(bandGeometry(side*(ROAD_HALF_WIDTH-.24),side*(ROAD_HALF_WIDTH-.42),.074,.12),white);scene.add(edge);
-    for(let i=0;i<N;i+=8){
-      const kerb=new THREE.Mesh(bandGeometrySegment(i,4,side*ROAD_HALF_WIDTH,side*(ROAD_HALF_WIDTH+1.6),.115),new THREE.MeshStandardMaterial({name:'TrackConcrete',color:0xb6b4a9,roughness:.88,side:THREE.DoubleSide}));scene.add(kerb);
-      const red=new THREE.Mesh(bandGeometrySegment(i+4,4,side*ROAD_HALF_WIDTH,side*(ROAD_HALF_WIDTH+1.6),.116),new THREE.MeshStandardMaterial({name:'TrackConcrete',color:0x922b25,roughness:.88,side:THREE.DoubleSide}));scene.add(red);
+    const edge=new THREE.Mesh(bandGeometry(side*(ROAD_HALF_WIDTH-.24),side*(ROAD_HALF_WIDTH-.42),.064),white);
+    edge.receiveShadow=true;
+    scene.add(edge);
+    const pos=[],idx=[],colors=[];
+    for(let i=0;i<N;i++){
+      const tint=new THREE.Color(i%2===0?0xae3227:0xd3cfc2);
+      for(const [t,h] of [[0,0],[.025,1],[.975,1],[1,0]]){
+        const k=pos.length/3;
+        for(const [w,y] of [[0,.058],[.12,.068],[.76,.083],[1.14,.074],[1.14,-.055]]){
+          const a=point(i,side*(ROAD_HALF_WIDTH+w),y+h*.008);
+          pos.push(...a.lerp(point(i+1,side*(ROAD_HALF_WIDTH+w),a.y),t));
+          colors.push(...tint.clone().multiplyScalar(.48+.52*h));
+        }
+        if(t<1)for(let j=k;j<k+4;j++)idx.push(j,j+1,j+5,j+1,j+6,j+5);
+      }
     }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    geo.setIndex(idx);geo.computeVertexNormals();
+    const kerb=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({name:'TrackConcrete',vertexColors:true,roughness:.56,side:THREE.DoubleSide}));
+    kerb.receiveShadow=true;
+    scene.add(kerb);
   }
-  const dashMat=new THREE.MeshStandardMaterial({color:0xb5b6b0,roughness:.8});
-  for(let i=0;i<N;i+=12){const g=bandGeometrySegment(i,4,-.085,.085,.081),d=new THREE.Mesh(g,dashMat);scene.add(d);}
   // Chequered start line at 0, on the back straight.
   for(let col=0;col<12;col++){for(let row=0;row<2;row++){
     const offset=-ROAD_HALF_WIDTH+col*(ROAD_HALF_WIDTH*2/12);
     if((col+row)%2===0){const tile=new THREE.Mesh(bandGeometrySegment(row,1,offset,offset+ROAD_HALF_WIDTH*2/12,.086),white);scene.add(tile);}
   }}
   makeInstancedRoadside(scene);
-  addKerbFaces(scene);
+
   addGrass(scene);
   // Grass surface uses photographic PBR textures.
   return {pointAt: (u,offset=0,y=.38)=>point(Math.round(((u%1+1)%1)*N)%N,offset,y), tangentAt:(u)=>tangent[Math.round(((u%1+1)%1)*N)%N].clone(), nearest:nearest};
 }
 function bandGeometrySegment(start,count,left,right,y){const pos=[],idx=[];for(let i=0;i<=count;i++){const a=point(start+i,left,y),b=point(start+i,right,y);pos.push(a.x,a.y,a.z,b.x,b.y,b.z);if(i<count){let k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2);}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;}
 function nearest(pos){let best=Infinity,index=0;for(let i=0;i<N;i++){const dx=pos.x-center[i].x,dz=pos.z-center[i].z,d=dx*dx+dz*dz;if(d<best){best=d;index=i;}}const offset=pos.clone().sub(center[index]).dot(normal[index]);return {index,progress:index/N,offset,distance:Math.sqrt(best),tangent:tangent[index]};}
-function addKerbFaces(scene) {
-    const materials = [
-        new THREE.MeshStandardMaterial({
-            name:'TrackConcrete',
-            color:0xb6b4a9,
-            roughness:0.88,
-            side:THREE.DoubleSide
-        }),
-        new THREE.MeshStandardMaterial({
-            name:'TrackConcrete',
-            color:0x922b25,
-            roughness:0.88,
-            side:THREE.DoubleSide
-        })
-    ];
-
-    for (const side of [-1,1]) {
-        for (let section=0; section<N; section+=4) {
-            const vertices=[];
-            const indices=[];
-
-            for (let i=0;i<=4;i++) {
-                const offset=side*(ROAD_HALF_WIDTH+1.6);
-
-                const a=point(section+i,offset,-0.05);
-                const b=point(section+i,offset,0.115);
-
-                vertices.push(
-                    a.x,a.y,a.z,
-                    b.x,b.y,b.z
-                );
-
-                if(i<4) {
-                    const k=i*2;
-                    indices.push(
-                        k,k+1,k+2,
-                        k+1,k+3,k+2
-                    );
-                }
-            }
-
-            const g=new THREE.BufferGeometry();
-
-            g.setAttribute(
-                'position',
-                new THREE.Float32BufferAttribute(vertices,3)
-            );
-
-            g.setIndex(indices);
-            g.computeVertexNormals();
-
-            const mesh=new THREE.Mesh(
-                g,materials[(section/4)%2]
-            );
-
-            mesh.castShadow=true;
-            mesh.receiveShadow=true;
-
-            scene.add(mesh);
-        }
-    }
-}
 function addGrass(scene) {
     let seed = 17391;
 
@@ -364,9 +321,9 @@ function addGrass(scene) {
                 mesh.setMatrixAt(j,dummy.matrix);
 
                 color.setHSL(
-                    0.22+random()*0.05,
+                    0.17+random()*0.065,
                     0.32+random()*0.18,
-                    0.18+random()*0.14
+                    0.105+random()*0.095
                 );
 
                 mesh.setColorAt(j,color);
