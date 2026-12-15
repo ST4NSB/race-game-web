@@ -81,8 +81,8 @@ export function drive(s, p, track, keys, dt, assist, car = italia) {
   const penetration = Math.abs(offset) + reach - 10.19;
   s.impact *= Math.exp(-dt * 12);
   if (penetration > 0) {
-    p.x -= nx * penetration;
-    p.z -= nz * penetration;
+    p.x += nx * penetration;
+    p.z += nz * penetration;
     const hit = -(velocity.x * nx + velocity.z * nz);
     if (hit > 0) {
       const along = slow(velocity.dot(t), hit * 0.24 + dt * 2);
