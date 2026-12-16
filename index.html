@@ -17,7 +17,10 @@
         <p class="eyebrow">A DRIVING EXPERIENCE <span class="eyebrow-line"></span> PROTOTYPE 01</p>
         <h1>THE ART<br/>OF <em>SPEED.</em></h1>
         <p class="intro">One car. One circuit. Nothing between you and the asphalt.</p>
+        <div class="start-actions">
         <button id="start" class="start-button"><span>START ENGINE</span><span class="arrow">↗</span></button>
+        <button id="settings" aria-haspopup="dialog" aria-controls="pause">SETTINGS</button>
+        </div>
         <p class="welcome-note">HEADPHONES RECOMMENDED</p>
       </section>
       <div id="hud" class="hud hidden">
@@ -35,8 +38,8 @@
       <div id="loading" class="loading">PREPARING THE CIRCUIT<span class="loading-dots">...</span></div>
     </div>
     <script type="module" src="/src/main.js"></script>
-  <dialog id="pause">
-    <strong>SESSION PAUSED</strong>
+  <dialog id="pause" aria-labelledby="menu-title">
+    <strong id="menu-title">SESSION PAUSED</strong>
     <label>Volume <input type="range" id="volume" value="45" aria-label="Volume"></label>
     <label>Grip assist <input type="checkbox" id="assist" checked></label>
     <label>Ambient occlusion <input type="checkbox" id="ao" checked></label>

@@ -16,13 +16,15 @@ Open the Local URL printed by Vite. Existing local files are preserved. The asse
 
 W or ↑ accelerates. S or ↓ brakes and reverses. A/D or ←/→ steer. Space pulls the handbrake. Esc pauses and provides volume, render scale, ambient occlusion, grip assist and restart. R resets. F8 toggles ambient occlusion. The fixed chase view uses 62 degrees in landscape and widens on narrow portrait screens.
 
+White boards count down the remaining metres to the yellow direction chevrons at corner entry. Use them as reference points and choose when to brake based on your speed. Short approaches have fewer boards.
+
 The Ferrari profile lives in src/italia.js. The seven-speed automatic uses per-gear speed limits. Brake before a bend and ease off as you turn in. A short Space tap loosens the rear. Countersteer to recover. Holding Space stops without engaging reverse.
 
 Start Engine activates local Web Audio recordings including a Ferrari 458 with aftermarket exhaust. Audio is suspended while paused or when the tab is hidden. Retain the [recording credits](ASSET_CREDITS.md) with any distribution.
 
 Touch devices start on Low. Landscape is recommended. Hold either steering button together with Gas, Brake or Handbrake. The upper-left controls pause or reset. Brake also reverses after a stop.
 
-Choose Low, Medium, High, Ultra (desktop default) or Extreme from Pause → Graphics. Apply & Reload restarts the session with the selected preset in the URL (for example `?quality=medium`). Low uses direct rendering without live reflections or post-processing. Medium restores reflections and shadows. Both use smaller textures and simplified vegetation. For static hosting run `npm run build` then `npm run preview`. Check redistribution rights for all local assets before publishing dist.
+Choose Low, Medium, High, Ultra (desktop default) or Extreme from Settings on the start screen or Graphics in the pause menu. Apply & Reload restarts the session with the selected preset in the URL (for example `?quality=medium`). Low uses direct rendering without live reflections or post-processing. Medium restores reflections and shadows. Both use smaller textures and simplified vegetation. For static hosting run `npm run build` then `npm run preview`. Check redistribution rights for all local assets before publishing dist.
 
 ## Reproduce the review
 

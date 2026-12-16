@@ -42,6 +42,12 @@ try {
   await p.goto(server.resolvedUrls.local[0] + '?inspect&profile&quality=' + quality, {
     waitUntil: 'domcontentloaded',
   });
+  await p.click('#settings');
+  assert.equal(await p.textContent('#menu-title'), 'SETTINGS');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.evaluate(() => apex.stats().elapsed), 0);
+  await p.waitForTimeout(200);
+  await p.screenshot({ path: dir + '/welcome.png' });
   await p.click('#start');
   await p.waitForFunction(() => Number.isFinite(apex.stats().ignitionAge) && apex.stats().ignitionAge >= 0);
   await p.screenshot({ path: dir + '/ignition.png' });
@@ -101,6 +107,10 @@ try {
   await shot('launch');
   await p.evaluate(() => apex.view([[3.8, 1.2, 3], [3.8, 0, 5.3], 49]));
   await shot('rain');
+  await p.evaluate(() => apex.view(null, 114 / 480, 42));
+  await shot('braking-boards');
+  await p.evaluate(() => apex.view(null, 169 / 480, 34));
+  await shot('turn-in');
   await p.evaluate(() => apex.view([[6, 1.8, 0], [27, 4, 10], 52]));
   await shot('woodland');
   await p.evaluate(() => apex.view([[12, 2, 0], [32, 9, 10], 53]));

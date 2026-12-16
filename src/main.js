@@ -171,6 +171,7 @@ reset();
 const $ = (id) => document.getElementById(id);
 const clearTouch = touchControls(input, pauseGame, () => {
   reset();
+  audio?.ignite();
   chaseInitialized = false;
 });
 $('ao').checked = !!gtao?.enabled;
@@ -180,6 +181,28 @@ const speedEl = $('speed'),
   lapEl = $('lap-time'),
   bestEl = $('best-lap'),
   fillEl = $('speed-fill');
+const map = document.createElement('canvas');
+map.width = map.height = 180;
+map.id = 'circuit-map';
+map.setAttribute('aria-label', 'Circuit map with player position');
+$('hud').append(map);
+const mapContext = map.getContext('2d');
+const mapPoints = Array.from({length: 240}, (_, i) => track.pointAt(i / 240));
+const minX = Math.min(...mapPoints.map(p => p.x)), maxX = Math.max(...mapPoints.map(p => p.x));
+const minZ = Math.min(...mapPoints.map(p => p.z)), maxZ = Math.max(...mapPoints.map(p => p.z));
+const mapScale = 148 / Math.max(maxX-minX, maxZ-minZ);
+const mapX = x => 90 + (x-(minX+maxX)/2)*mapScale;
+const mapY = z => 90 - (z-(minZ+maxZ)/2)*mapScale;
+function drawMap() {
+  mapContext.clearRect(0,0,180,180);
+  mapContext.beginPath();
+  mapPoints.forEach((p,i) => i ? mapContext.lineTo(mapX(p.x),mapY(p.z)) : mapContext.moveTo(mapX(p.x),mapY(p.z)));
+  mapContext.closePath();
+  mapContext.strokeStyle='rgba(255,255,255,.8)'; mapContext.lineWidth=3; mapContext.stroke();
+  mapContext.save(); mapContext.translate(mapX(car.group.position.x),mapY(car.group.position.z));
+  mapContext.rotate(state.heading); mapContext.fillStyle='#e6f56c';
+  mapContext.beginPath(); mapContext.moveTo(0,-8); mapContext.lineTo(5,6); mapContext.lineTo(-5,6); mapContext.closePath(); mapContext.fill(); mapContext.restore();
+}
 function formatTime(seconds) {
   let ms = Math.floor(seconds * 1000),
     m = Math.floor(ms / 60000),
@@ -196,18 +219,25 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   input.add(e.code);
   if (e.repeat) return;
-  if (e.code === 'KeyR') reset();
+  if (e.code === 'KeyR') { reset(); audio?.ignite(); }
 });
 window.addEventListener('keyup', (e) => input.delete(e.code));
 window.addEventListener('blur', () => input.clear());
 function pauseGame(on) {
   clearTouch();
   input.clear();
-  document.body.classList.toggle('driving', !on);
-  if (on) $('pause').showModal();
-  else $('pause').close();
+  document.body.classList.toggle('driving', running && !on);
+  if (on) {
+    $('menu-title').textContent = running ? 'SESSION PAUSED' : 'SETTINGS';
+    $('resume').textContent = running ? 'RESUME' : 'DONE';
+    $('restart').hidden = !running;
+    $('pause').showModal();
+  } else {
+    $('pause').close();
+  }
   audio?.pause(on);
 }
+$('settings').onclick = () => pauseGame(true);
 $('pause').oncancel = (e) => {
   e.preventDefault();
   pauseGame(false);
@@ -220,12 +250,15 @@ $('restart').onclick = () => {
   audio?.ignite();
 };
 $('ao').onchange = (e) => (gtao.enabled = e.target.checked);
-$('scale').onchange = (e) => {
-  const ratio = Number(e.target.value) * Math.min(devicePixelRatio, quality.dpr);
+function setRenderScale() {
+  const ratio = Number($('scale').value) * Math.min(devicePixelRatio, quality.dpr);
   renderer.setPixelRatio(ratio);
   composer?.setPixelRatio(ratio);
-};
+}
+$('scale').onchange = setRenderScale;
+if ($('scale').value !== '1') setRenderScale();
 $('start').addEventListener('click', () => {
+  $('welcome').inert = true;
   $('welcome').classList.add('dismissed');
   $('hud').classList.remove('hidden');
   $('footer-status').textContent = 'FREE PRACTICE / ACTIVE';
@@ -261,6 +294,7 @@ function fixedUpdate(dt) {
   });
   state.lastProgress = state.progress;
   state.progress = track.nearest(car.group.position).progress;
+  drawMap();
   if (state.lastProgress > 0.92 && state.progress < 0.08 && state.speed > 3) {
     let lap = state.elapsed - state.lapStart;
     if (lap > 15) {

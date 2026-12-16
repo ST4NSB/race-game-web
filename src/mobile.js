@@ -18,9 +18,20 @@ export function graphics(params, renderer) {
   select.disabled = !hdr;
   const apply = document.querySelector('#apply');
   select.onchange = () => (apply.hidden = select.value === name);
+  const volume = document.querySelector('#volume');
+  const assist = document.querySelector('#assist');
+  const scale = document.querySelector('#scale');
+  if (params.has('volume')) volume.value = params.get('volume');
+  if (params.has('assist')) assist.checked = params.get('assist') !== '0';
+  if ([...scale.options].some((o) => o.value === params.get('scale'))) {
+    scale.value = params.get('scale');
+  }
   apply.onclick = () => {
     const url = new URL(location.href);
     url.searchParams.set('quality', select.value);
+    url.searchParams.set('volume', volume.value);
+    url.searchParams.set('assist', assist.checked ? '1' : '0');
+    url.searchParams.set('scale', scale.value);
     location.assign(url);
   };
   return presets[name];

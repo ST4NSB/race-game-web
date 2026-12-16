@@ -116,6 +116,13 @@ export function trackside(scene, { point, tangent, length, N }, layout) {
     box(i, b, 2.18, 2.94, 1.26, 3.94, 0x384f5c);
     box(i, b, 2.98, 3.65, 0.32, 4.65, siding);
     box(i, b, 3.17, 3.75, 0.09, 4.75, frame);
+    // Fascia, gutters and window sills give the post depth in grazing light.
+    for (const side of [-1, 1]) {
+      box(i, b + side * 1.82, 3.09, 0.09, 0.16, 4.68, steel);
+      box(i, b + side * 1.53, 1.55, 0.12, 0.07, 4.12, siding);
+      box(i, b + side * 1.58, 0.19, 0.11, 0.29, 4.13, frame);
+      for (let j = -1; j <= 1; j++) box(i, b + side * 1.51, 2.2, 0.025, 1.14, 0.04, steel, j + 0.12);
+    }
     for (const side of [-1, 1]) {
       for (let j = -2; j <= 2; j++) box(i, b + side * 1.49, 2.2, 0.09, 1.35, 0.09, siding, j);
       for (let j = -1.9; j < 2; j += 0.18) box(i, b + side * 1.51, 0.94, 0.035, 1.14, 0.04, steel, j);
@@ -145,27 +152,22 @@ export function trackside(scene, { point, tangent, length, N }, layout) {
     box(i, b, 2.01, 2.93, 0.038, 0.06, frame, -1.994);
     for (const z of [-1.76, 1.76]) box(i, b, 1.94, 3, 0.04, 0.05, frame, z);
   }
-  for (const [turn, s] of layout.turns) {
-    for (const m of [150, 100, 50]) {
-      const i = (turn - Math.round((m * N) / length) + N) % N;
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 256;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#eeeedd';
-      ctx.fillRect(0, 0, 512, 256);
-      ctx.fillStyle = '#16171b';
-      ctx.font = 'bold 216px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillText(m, 256, 207);
-      const map = new T.CanvasTexture(c);
-      map.colorSpace = T.SRGBColorSpace;
-      const sign = new T.Mesh(new T.PlaneGeometry(1.72, 0.86), new T.MeshStandardMaterial({ map }));
-      sign.position.copy(point(i, s * 11.72, 1.56));
+  // Put the face in front of the mesh fence. Support posts stay behind the rail.
+  const boards = new Map();
+  for (const [entry, side, first] of layout.brakingZones) {
+    for (let metres = first; metres >= 0; metres -= 50) {
+      const station = boardStation(point, N, entry, metres);
+      const i = Math.round(station) % N;
+      const along = ((station - Math.round(station)) * length) / N;
+      const key = metres || 'turn' + side;
+      if (!boards.has(key)) boards.set(key, boardMaterial(metres, side));
+      const sign = new T.Mesh(new T.PlaneGeometry(1.48, 0.88), boards.get(key));
+      const offset = side * 10.55;
+      sign.position.copy(point(i, offset, 1.96)).addScaledVector(tangent[i], along);
       sign.rotation.y = Math.atan2(tangent[i].x, tangent[i].z) + Math.PI;
       scene.add(sign);
-      box(i, s * 11.72, 1.56, 1.76, 0.9, 0.07, frame, 0.04);
-      for (const dx of [-0.6, 0.6]) box(i, s * 11.72 + dx, 0.65, 0.065, 1.45, 0.065, steel, 0.1);
+      box(i, offset, 1.96, 1.51, 0.91, 0.06, frame, along + 0.04);
+      box(i, side * 10.8, 0.94, 0.085, 2.09, 0.085, steel, along + 0.11);
     }
   }
   const canvas = document.createElement('canvas');
@@ -243,4 +245,52 @@ export function trackside(scene, { point, tangent, length, N }, layout) {
     o.castShadow = o.receiveShadow = true;
     scene.add(o);
   }
+}
+
+// Walk the sampled centreline backwards, including across the timing line.
+export function boardStation(point, count, entry, metres) {
+  let i = entry;
+  for (let n = 0; n < count; n++) {
+    const prev = (i + count - 1) % count;
+    const span = point(i).distanceTo(point(prev));
+    if (metres === 0) return i;
+    if (span >= metres) return prev + 1 - metres / span;
+    metres -= span;
+    i = prev;
+  }
+  throw new RangeError('Board distance exceeds circuit length');
+}
+
+function boardMaterial(metres, side) {
+  const c = document.createElement('canvas');
+  c.width = 672;
+  c.height = 400;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = metres ? '#faf9e9' : '#171e20';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = metres ? '#16171b' : '#fce05a';
+  if (metres) {
+    ctx.font = '900 252px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(metres, 296, 282);
+    ctx.font = 'bold 92px Arial';
+    ctx.fillText('m', 574, 282);
+  } else {
+    ctx.translate(336, 200);
+    ctx.scale(-side, 1);
+    for (const x of [-154, 110]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 134, -155);
+      ctx.lineTo(x, -155);
+      ctx.lineTo(x + 148, 0);
+      ctx.lineTo(x, 155);
+      ctx.lineTo(x - 134, 155);
+      ctx.lineTo(x + 14, 0);
+      ctx.fill();
+    }
+  }
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new T.MeshStandardMaterial({ map, roughness: 0.65 });
 }

@@ -51,3 +51,18 @@ body.driving #app, body.driving #app * { cursor: none; }
  #pause .credits{margin:6px 0}
 }
 @media(max-width:365px){.touch .speed-unit{top:72px}}
+
+.start-actions{display:flex;gap:12px;flex-wrap:wrap;max-width:88vw}
+#settings{padding:0 22px;min-height:48px;color:white;background:#101918c9;border:1px solid #ffffff85;font-size:12px;font-weight:800;letter-spacing:.14em;cursor:pointer}
+#settings:hover,#settings:focus-visible{border-color:#e6f56c;color:#e6f56c}
+#pause #resume:has(+ #restart[hidden]){width:100%}
+@media(max-width:440px){
+  .start-actions{flex-direction:column;max-width:min(76vw,260px)}
+  .start-actions #start{min-width:0;gap:10px}
+}
+@media(max-height:650px) and (min-width:721px){
+  .welcome{top:50%;transform:translateY(-42%)}
+  .welcome h1{font-size:min(11vh,68px);margin:14px 0}
+  .welcome-note{display:none}
+}
+#circuit-map{position:absolute;top:230px;right:5%;width:130px;height:130px;background:#0a1512a8;border:1px solid #ffffff38;border-radius:12px;padding:8px}.touch #circuit-map{top:68px;right:12px;width:78px;height:78px;padding:4px}@media(max-height:520px){.touch #circuit-map{top:55px;width:58px;height:58px}}

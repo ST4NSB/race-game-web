@@ -24,13 +24,15 @@ const circuitFurniture = {
     [408, -1],
     [445, -1],
   ],
-  turns: [
-    [36, -1],
-    [189, -1],
-    [298, -1],
-    [376, 1],
-    [408, -1],
-    [445, -1],
+  // Entry sample, outside verge, longest clear approach (metres).
+  // Short linked bends get just one reference to avoid overlapping countdowns.
+  brakingZones: [
+    [28, -1, 100],
+    [179, -1, 150],
+    [285, -1, 100],
+    [367, 1, 50],
+    [401, -1, 50],
+    [438, -1, 50],
   ],
   nets: [
     [0, 47, -1],

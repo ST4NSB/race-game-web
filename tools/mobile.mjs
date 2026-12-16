@@ -21,6 +21,13 @@ try {
     if (r.status() >= 400) errors.push(r.url());
   });
   await page.goto(server.resolvedUrls.local[0] + '?inspect');
+  await page.tap('#settings');
+  assert.equal(await page.textContent('#menu-title'), 'SETTINGS');
+  assert.equal(await page.isVisible('#restart'), false);
+  await page.selectOption('#scale', '.85');
+  await page.uncheck('#assist');
+  await page.tap('#resume');
+  assert.equal(await page.isVisible('#controls'), false);
   await page.tap('#start');
   assert.equal(await page.inputValue('#quality'), 'low');
   const cdp = await page.context().newCDPSession(page);
@@ -45,6 +52,8 @@ try {
   await page.waitForURL(/quality=medium/);
   await page.tap('#start');
   assert.equal(await page.inputValue('#quality'), 'medium');
+  assert.equal(await page.inputValue('#scale'), '.85');
+  assert.equal(await page.isChecked('#assist'), false);
   await page.waitForFunction(() => apex.stats().elapsed > 0.3);
   assert.equal(await page.evaluate(() => apex.stats().error), 0);
   assert.deepEqual(errors, []);

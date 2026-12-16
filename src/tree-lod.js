@@ -11,6 +11,14 @@ function animateBranches(shader, windTime) {
       `
     #include <begin_vertex>
     vec2 anchor=instanceMatrix[3].xz;
+    // A continuous deformation shared by wood, foliage and shadow keeps
+    // forks connected. Vary taper, lean and crown spread at each root.
+    vec3 variant=sin(vec3(anchor.x,anchor.y,anchor.x+anchor.y)*vec3(.73,.39,.61));
+    float crown=smoothstep(.55,3.8,position.y);
+    float taper=1.+variant.x*(.15-.31*crown);
+    transformed.xz*=taper;
+    transformed.xz+=crown*variant.yz*vec2(.34,.26);
+    transformed.y+=crown*.18*sin(position.z*1.6+variant.z*3.)*variant.x;
     float phase=dot(anchor,vec2(.31,.43))+windTime*1.35;
     float bend=pow(max(position.y*.22,0.),2.);
     transformed.x+=bend*(.036*sin(phase)+.014*sin(phase*2.7+position.z*2.));
@@ -57,9 +65,11 @@ export async function detailedTrees(scene, models) {
     dummy.updateMatrix();
     return {
       matrix: dummy.matrix.clone(),
-      tint: new T.Color(1 + 0.12 * Math.sin(z), 1, 0.91 + 0.11 * Math.cos(x)).multiplyScalar(
-        0.64 + 0.55 * shade,
-      ),
+      tint: new T.Color(
+        1 + 0.15 * Math.sin(z),
+        0.97 + 0.065 * Math.cos(z),
+        0.94 + 0.14 * Math.cos(x),
+      ).multiplyScalar(0.64 + 0.55 * shade),
     };
   }
   const levels = {};
@@ -73,7 +83,8 @@ export async function detailedTrees(scene, models) {
     const material = new T.MeshStandardMaterial({
       map: leaves ? sprays : main ? trunk : branch,
       normalMap: main ? normal : null,
-      roughness: leaves ? 0.52 : 0.84,
+      roughness: leaves ? 0.6 : 0.89,
+      color: leaves ? 0xffffff : 0xa5aaa0,
       vertexColors: leaves,
       side: T.DoubleSide,
       alphaTest: leaves ? 0.28 : 0,
@@ -88,9 +99,9 @@ export async function detailedTrees(scene, models) {
           '#include <opaque_fragment>',
           `
           float backlight=pow(max(0.,dot(normalize(vViewPosition),mat3(viewMatrix)*normalize(vec3(110.,-210.,85.)))),3.);
-          vec3 transmit=vec3(.36,.43,.31)+vec3(.42,.49,.21)*backlight;
+          vec3 transmit=vec3(.35,.38,.34)+vec3(.42,.49,.21)*backlight;
           vec3 sheen=totalSpecular/(1.+totalSpecular*80.);
-          outgoingLight=totalDiffuse*.76+diffuseColor.rgb*transmit+sheen;
+          outgoingLight=totalDiffuse*.81+diffuseColor.rgb*transmit+sheen;
           #include <opaque_fragment>
         `,
         );
@@ -116,7 +127,7 @@ export async function detailedTrees(scene, models) {
         mesh.setColorAt(i, tint);
       });
       mesh.computeBoundingSphere();
-      mesh.boundingSphere.radius += 0.5; // Allow for wind at the canopy tips.
+      mesh.boundingSphere.radius += 5; // Allow for crown spread, lean and wind.
       scene.add(mesh);
     }
   }
