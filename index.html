@@ -8,7 +8,12 @@
     <link rel="icon" href="data:," /><title>APEX — Circuit One</title>
   </head>
   <body>
-    <div id="app">
+    <main id="pc-notice" hidden>
+      <p>APEX<span>.</span> &nbsp; / &nbsp; FIELD CIRCUIT</p>
+      <h1>Play on PC<span>.</span></h1>
+      <div>Open this link on a desktop or laptop with a keyboard to drive.</div>
+    </main>
+    <div id="app" hidden>
       <div id="viewport" aria-label="3D racing game"></div>
       <div id="vignette"></div>
       <div id="grain"></div>
@@ -29,15 +34,10 @@
         <div class="speed-unit"><div class="speed-number" id="speed">000</div><div class="speed-bottom"><span>KM/H</span><span class="gear" id="gear">N</span></div><div class="speed-line"><div id="speed-fill"></div></div></div>
         <div class="hint"><span>W / ↑ <b>ACCELERATE</b></span><span>S / ↓ <b>BRAKE</b></span><span>A D / ← → <b>STEER</b></span><span>R <b>RESET</b></span><span>SPACE <b>HANDBRAKE</b></span><span>ESC <b>PAUSE</b></span></div>
       </div>
-      <div id="controls" aria-label="Driving controls">
-        <div class="utilities"><button id="touch-pause" aria-label="Pause">Ⅱ</button><button id="touch-reset" aria-label="Reset car">↻</button></div>
-        <div class="steering"><button data-key="KeyA" aria-label="Steer left">◀</button><button data-key="KeyD" aria-label="Steer right">▶</button></div>
-        <div class="pedals"><button data-key="Space">Handbrake</button><button data-key="KeyS" aria-label="Brake and reverse">Brake</button><button data-key="KeyW">Gas</button></div>
-      </div>
       <div class="footer-line"><span>APEX MOTORSPORT LAB</span><span id="footer-status">INTERACTIVE DRIVING STUDY</span><span>© 2026 APEX</span></div>
       <div id="loading" class="loading">PREPARING THE CIRCUIT<span class="loading-dots">...</span></div>
     </div>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/entry.js"></script>
   <dialog id="pause" aria-labelledby="menu-title">
     <strong id="menu-title">SESSION PAUSED</strong>
     <label>Volume <input type="range" id="volume" value="45" aria-label="Volume"></label>

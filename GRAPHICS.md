@@ -30,6 +30,6 @@ The Ferrari uses centroid normal interpolation on thin multisampled edges. Its l
 
 Run the commands in README. The pose set includes chase, front, rear, side, paint, tire, exhaust, road, verge, rail, post, wide, horizon, speed, ignition, reacceleration, wet road, braking boards, turn-in, woodland, close canopy, timing bridge, drifting, sustained rail contact and cornering. The simulated shots step the production fixed update. The performance segment uses live input and requestAnimationFrame. The timing check waits and crosses the timing line, so its reported best is a test value. It is not a full lap. Inspect graphics and check real-time feel separately on a visible display.
 
-## Mobile presets
+## Lightweight presets
 
-Touch devices default to Low. Low renders directly to the WebGL canvas without shadow maps, the environment probe, road mirror or composer. Medium uses a 64-pixel cube face, quarter-scale road mirror, 1024-pixel shadows and optional AO. Both cap pixel ratio at one, use compact terrain and sky textures, fixed forest cards and omit the extra floor meshes and grass blades. Preset changes reload the page to select resources before allocation. Devices lacking floating point render targets use Low.
+Phones and tablets skip renderer initialization. Low renders directly to the WebGL canvas without shadow maps, the environment probe, road mirror or composer. Medium uses a 64-pixel cube face, quarter-scale road mirror, 1024-pixel shadows and optional AO. Both cap pixel ratio at one, use compact terrain and sky textures, fixed forest cards and omit the extra floor meshes and grass blades. Preset changes reload the page to select resources before allocation. Devices lacking floating point render targets use Low.

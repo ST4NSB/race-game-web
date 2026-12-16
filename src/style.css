@@ -14,43 +14,16 @@
 
 body.driving #app, body.driving #app * { cursor: none; }
 
-#controls{display:none}
 #pause{box-sizing:border-box;max-height:92dvh;overflow:auto}
 #pause .credits{display:block;color:#e5f49e;font-size:14px;margin:12px 0}
 #pause select{font:inherit;color:white;background:#202927;border:1px solid #ffffff50;padding:4px 8px}
 #pause #apply{width:100%}
-.touch #app{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.touch .footer-line,.touch .hint,.touch .session-details,.touch .welcome-note,.touch .topbar-right,.touch .topbar-middle{display:none}
-.touch .topbar{height:60px;padding-top:env(safe-area-inset-top)}
-.touch:has(.dismissed) .topbar{display:none}
-.touch .welcome{left:max(6%,env(safe-area-inset-left));top:49%;transform:translateY(-50%)}
-.touch .welcome h1{font-size:clamp(42px,min(14vw,15vh),96px);margin:18px 0}
-.touch .intro{max-width:80vw;margin-bottom:16px}
-.touch .eyebrow{letter-spacing:.1em}
-.touch.driving #controls{display:block;position:absolute;inset:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));z-index:6;pointer-events:none;--key:clamp(54px,9vw,82px)}
-#controls>div{display:flex;gap:8px;position:absolute}
-#controls button{box-sizing:border-box;pointer-events:auto;touch-action:none;background:#101918b8;border:1px solid #ffffff8c;color:white;border-radius:18px;width:var(--key);height:var(--key);font:bold 14px system-ui;text-transform:uppercase;-webkit-tap-highlight-color:transparent}
-#controls .utilities button{height:46px;width:46px;border-radius:50%;font-size:22px}
-#controls .steering{bottom:0}
-#controls .steering button{font-size:24px}
-#controls .pedals{right:0;bottom:0}
-#controls [data-key=Space]{position:absolute;bottom:calc(var(--key) + 9px);right:0;width:100%;height:44px}
-#controls [data-key=KeyW]{background:#e6f56cde;color:#14211e}
-#controls button.held,#controls button:active{background:white;color:#101918;transform:scale(.94)}
-.touch .lap-board{top:max(12px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));gap:2px;text-shadow:0 1px 5px #000}
-.touch .lap-board strong{font:700 20px system-ui}
-.touch .speed-unit{top:max(12px,env(safe-area-inset-top));right:50%;transform:translateX(50%);bottom:auto;width:76px;text-shadow:0 1px 4px #000}
-.touch .speed-number{font:800 36px/.96 system-ui;letter-spacing:-.05em}
-.touch .speed-bottom{margin-top:0}
-.touch .gear{font-size:16px}
 @media(max-height:520px){
- .touch .welcome .intro,.touch .eyebrow,.touch .topbar{display:none}
  #pause{padding:14px 20px}
  #pause label{margin:6px 0;align-items:center;min-height:30px}
  #pause strong{font-size:18px}
  #pause .credits{margin:6px 0}
 }
-@media(max-width:365px){.touch .speed-unit{top:72px}}
 
 .start-actions{display:flex;gap:12px;flex-wrap:wrap;max-width:88vw}
 #settings{padding:0 22px;min-height:48px;color:white;background:#101918c9;border:1px solid #ffffff85;font-size:12px;font-weight:800;letter-spacing:.14em;cursor:pointer}
@@ -65,4 +38,23 @@ body.driving #app, body.driving #app * { cursor: none; }
   .welcome h1{font-size:min(11vh,68px);margin:14px 0}
   .welcome-note{display:none}
 }
-#circuit-map{position:absolute;top:230px;right:5%;width:130px;height:130px;background:#0a1512a8;border:1px solid #ffffff38;border-radius:12px;padding:8px}.touch #circuit-map{top:68px;right:12px;width:78px;height:78px;padding:4px}@media(max-height:520px){.touch #circuit-map{top:55px;width:58px;height:58px}}
+#circuit-map {
+  position: absolute;
+  top: calc(100% + 18px);
+  right: 0;
+  width: 130px;
+  height: 130px;
+  background: #0a1512a8;
+  border: 1px solid #ffffff38;
+  border-radius: 12px;
+  padding: 8px;
+}
+@media (max-height: 700px) {
+  #circuit-map { top: 0; right: calc(100% + 20px); width: 96px; height: 96px; padding: 5px; }
+}
+@media (max-height: 520px) {
+  .hint, .session-details { display: none; }
+  .lap-board { top: 80px; }
+  .speed-unit { bottom: 58px; }
+  #circuit-map { width: 78px; height: 78px; right: calc(100% + 10px); }
+}

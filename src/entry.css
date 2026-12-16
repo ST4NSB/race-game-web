@@ -1,0 +1,16 @@
+body { margin: 0; background: #0c1416; }
+#pc-notice:not([hidden]) {
+  box-sizing: border-box;
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  padding: 2rem max(8vw, env(safe-area-inset-left));
+  background: linear-gradient(115deg, transparent 70%, #e6f56c0a 70% 75%, transparent 75% 77%, #e6f56c08 77% 82%, transparent 82%),
+    radial-gradient(ellipse at top right, #28443e, #0c1416 72%);
+  font: 500 1.05rem/1.55 system-ui, sans-serif;
+  color: #f5f4ed;
+}
+#pc-notice p { margin: 0; font-size: .75rem; font-weight: 800; letter-spacing: .16em; }
+#pc-notice span { color: #e6f56c; }
+#pc-notice h1 { margin: 1.4rem 0 .85rem; font-size: clamp(2.5rem, 11vw, 5rem); line-height: 1; letter-spacing: -.06em; }
+#pc-notice div { max-width: 32ch; color: #c8d3ce; }

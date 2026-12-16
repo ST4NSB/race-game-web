@@ -1,67 +1,80 @@
 import { countryside } from './countryside.js';
 import * as THREE from 'three';
 
-// A broad, closed, smoothly bank-free racing circuit. Shared sampled geometry powers
-// asphalt, markings, road-edge detection and the visual track infrastructure.
-const N = 480;
+// Shared by the road, collision queries, scenery and minimap.
+const N = 720;
 export const ROAD_HALF_WIDTH = 9.1;
 const railOffset = ROAD_HALF_WIDTH + 1.25;
 const circuitFurniture = {
   huts: [
-    [48, -1],
-    [112, 1],
-    [202, -1],
-    [279, 1],
-    [373, -1],
-    [458, -1],
+    [48, -1], [144, 1], [258, -1], [370, -1], [485, 1], [624, -1],
   ],
   timingLine: 0,
   tireBanks: [
-    [36, -1],
-    [189, -1],
-    [338, -1],
-    [376, 1],
-    [408, -1],
-    [445, -1],
+    [104, -1], [178, 1], [296, -1], [326, 1], [424, -1], [524, 1], [585, -1],
   ],
-  // Entry sample, outside verge, longest clear approach (metres).
-  // Short linked bends get just one reference to avoid overlapping countdowns.
+  // Turn-in sample, outside verge and longest countdown in metres.
   brakingZones: [
-    [28, -1, 100],
-    [179, -1, 150],
-    [285, -1, 100],
-    [367, 1, 50],
-    [401, -1, 50],
-    [438, -1, 50],
+    [82, -1, 150],
+    [149, 1, 50],
+    [232, -1, 50],
+    [281, -1, 100],
+    [340, -1, 50],
+    [400, -1, 50],
+    [496, 1, 150],
+    [565, -1, 50],
+    [650, -1, 100],
   ],
   nets: [
-    [0, 47, -1],
-    [90, 125, 1],
-    [172, 217, -1],
-    [290, 348, -1],
-    [420, 480, -1],
+    [0, 130, -1], [145, 203, 1], [271, 309, -1], [334, 448, -1],
+    [485, 554, 1], [560, 610, -1], [644, N, -1],
   ],
 };
+// In metres, ordered from the timing line along the main straight.
 const anchors = [
-  [-180, -10],
-  [-176, 89],
-  [-126, 158],
-  [-34, 178],
-  [79, 159],
-  [170, 127],
-  [216, 58],
-  [207, -38],
-  [160, -121],
-  [74, -151],
-  [-27, -126],
-  [-114, -149],
-  [-181, -104],
+  [-220, -70],
+  [-220, 35],
+  [-220, 130],
+  [-210, 155],
+  [-186, 165],
+  [-162, 155],
+  [-152, 130],
+  [-148, 68],
+  [-126, 35],
+  [-86, 31],
+  [-49, 65],
+  [-16, 132],
+  [28, 166],
+  [74, 169],
+  [106, 150],
+  [127, 117],
+  [156, 104],
+  [199, 100],
+  [228, 74],
+  [236, 29],
+  [226, -21],
+  [190, -65],
+  [125, -79],
+  [68, -65],
+  [16, -35],
+  [-24, -39],
+  [-43, -71],
+  [-36, -108],
+  [-4, -148],
+  [0, -179],
+  [-25, -201],
+  [-85, -205],
+  [-157, -199],
+  [-201, -174],
+  [-220, -130],
 ];
 const curve = new THREE.CatmullRomCurve3(
   anchors.map(([x, z]) => new THREE.Vector3(-x, 0, z)),
   true,
   'centripetal',
 );
+// Resolve the short hairpin spans before resampling at equal distances.
+curve.arcLengthDivisions = 4096;
 const center = curve.getSpacedPoints(N).slice(0, N);
 const tangent = center.map((_, i) =>
   center[(i + 1) % N]

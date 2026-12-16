@@ -1,4 +1,4 @@
-import { graphics, touchControls } from './mobile.js';
+import { graphics } from './graphics.js';
 import { skidmarks } from './skidmarks.js';
 import { drivingEffects } from './driving-effects.js';
 import { italia } from './italia.js';
@@ -151,8 +151,8 @@ const state = {
   lapStart: 0,
   best: Infinity,
 };
-const starting = track.pointAt(0.06, 0, 0.061);
-const startingTangent = track.tangentAt(0.06);
+const starting = track.pointAt(0, 0, 0.061);
+const startingTangent = track.tangentAt(0);
 function reset() {
   marks.reset();
   effects.reset();
@@ -163,17 +163,13 @@ function reset() {
   initialize(state, italia);
   state.speed = 0;
   state.steer = 0;
-  state.progress = 0.06;
-  state.lastProgress = 0.06;
+  state.progress = 0;
+  state.lastProgress = 0;
+  state.nextSector = 0.25;
   state.lapStart = state.elapsed;
 }
 reset();
 const $ = (id) => document.getElementById(id);
-const clearTouch = touchControls(input, pauseGame, () => {
-  reset();
-  audio?.ignite();
-  chaseInitialized = false;
-});
 $('ao').checked = !!gtao?.enabled;
 $('ao').disabled = low;
 const speedEl = $('speed'),
@@ -185,13 +181,13 @@ const map = document.createElement('canvas');
 map.width = map.height = 180;
 map.id = 'circuit-map';
 map.setAttribute('aria-label', 'Circuit map with player position');
-$('hud').append(map);
+document.querySelector('.lap-board').append(map);
 const mapContext = map.getContext('2d');
 const mapPoints = Array.from({length: 240}, (_, i) => track.pointAt(i / 240));
 const minX = Math.min(...mapPoints.map(p => p.x)), maxX = Math.max(...mapPoints.map(p => p.x));
 const minZ = Math.min(...mapPoints.map(p => p.z)), maxZ = Math.max(...mapPoints.map(p => p.z));
 const mapScale = 148 / Math.max(maxX-minX, maxZ-minZ);
-const mapX = x => 90 + (x-(minX+maxX)/2)*mapScale;
+const mapX = x => 90 - (x-(minX+maxX)/2)*mapScale;
 const mapY = z => 90 - (z-(minZ+maxZ)/2)*mapScale;
 function drawMap() {
   mapContext.clearRect(0,0,180,180);
@@ -200,7 +196,7 @@ function drawMap() {
   mapContext.closePath();
   mapContext.strokeStyle='rgba(255,255,255,.8)'; mapContext.lineWidth=3; mapContext.stroke();
   mapContext.save(); mapContext.translate(mapX(car.group.position.x),mapY(car.group.position.z));
-  mapContext.rotate(state.heading); mapContext.fillStyle='#e6f56c';
+  mapContext.rotate(-state.heading); mapContext.fillStyle='#e6f56c';
   mapContext.beginPath(); mapContext.moveTo(0,-8); mapContext.lineTo(5,6); mapContext.lineTo(-5,6); mapContext.closePath(); mapContext.fill(); mapContext.restore();
 }
 function formatTime(seconds) {
@@ -224,7 +220,6 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => input.delete(e.code));
 window.addEventListener('blur', () => input.clear());
 function pauseGame(on) {
-  clearTouch();
   input.clear();
   document.body.classList.toggle('driving', running && !on);
   if (on) {
@@ -295,12 +290,16 @@ function fixedUpdate(dt) {
   state.lastProgress = state.progress;
   state.progress = track.nearest(car.group.position).progress;
   drawMap();
-  if (state.lastProgress > 0.92 && state.progress < 0.08 && state.speed > 3) {
-    let lap = state.elapsed - state.lapStart;
-    if (lap > 15) {
-      state.best = Math.min(state.best, lap);
-      state.lapStart = state.elapsed;
-    }
+  // Require all three sector crossings in order, even after reversing over the line.
+  const forward = state.progress - state.lastProgress;
+  if (forward > 0 && forward < 0.08 && state.lastProgress < state.nextSector &&
+      state.progress >= state.nextSector) {
+    state.nextSector += 0.25;
+  }
+  if (forward < -0.92 && state.nextSector === 1) {
+    state.best = Math.min(state.best, state.elapsed - state.lapStart);
+    state.lapStart = state.elapsed;
+    state.nextSector = 0.25;
   }
   const kph = Math.round(Math.abs(state.speed) * 3.6);
   speedEl.textContent = String(kph).padStart(3, '0');
@@ -372,7 +371,7 @@ if (profile && composer) {
 }
 if (params.has('inspect')) {
   window.apex = {
-    view(pose, u = 0.06, speed = 0) {
+    view(pose, u = 0, speed = 0) {
       running = false;
       reset();
 
