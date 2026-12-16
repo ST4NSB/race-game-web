@@ -1,67 +1,47 @@
 import * as THREE from 'three';
 
 export function createContactShadow(scene) {
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
 
-    const ctx=canvas.getContext('2d');
+  const ctx = canvas.getContext('2d');
 
-    function ellipse(x,y,rx,ry,opacity) {
-        ctx.save();
-        ctx.translate(x,y);
-        ctx.scale(rx,ry);
+  // Local -Z (rear bumper) is at the top of the decal.
+  function footprint(x, y, width, height, radius, blur, alpha) {
+    ctx.filter = 'blur(' + blur + 'px)';
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, radius);
+    ctx.fill();
+  }
+  footprint(83, 49, 346, 414, 64, 26, 0.42);
+  footprint(103, 64, 306, 392, 44, 12, 0.71);
+  for (const x of [115, 397]) {
+    for (const y of [122, 382]) footprint(x - 24, y - 18, 48, 36, 9, 5, 0.88);
+  }
 
-        const g=ctx.createRadialGradient(
-            0,0,0,0,0,1
-        );
+  const texture = new THREE.CanvasTexture(canvas);
 
-        g.addColorStop(0,`rgba(0,0,0,${opacity})`);
-        g.addColorStop(0.55,`rgba(0,0,0,${opacity*0.8})`);
-        g.addColorStop(1,'rgba(0,0,0,0)');
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    toneMapped: false,
+  });
 
-        ctx.fillStyle=g;
-        ctx.fillRect(-1,-1,2,2);
-        ctx.restore();
-    }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 5.3), material);
 
-    // Broad soft shadow under the body.
-    ellipse(256,256,230,245,0.48);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.087;
+  shadow.renderOrder = 3;
 
-    // Darker underbody occlusion.
-    ellipse(256,256,155,205,0.78);
+  shadow.userData.apexContactShadow = true;
 
-    // Four tire contact areas.
-    for(const x of [115,397]) {
-        for(const y of [125,387]) {
-            ellipse(x,y,65,58,0.88);
-        }
-    }
+  scene.add(shadow);
 
-    const texture=new THREE.CanvasTexture(canvas);
-
-    const material=new THREE.MeshBasicMaterial({
-        map:texture,
-        transparent:true,
-        opacity:0.95,
-        depthWrite:false,
-        polygonOffset:true,
-        polygonOffsetFactor:-2,
-        polygonOffsetUnits:-2,
-        toneMapped:false
-    });
-
-    const shadow=new THREE.Mesh(
-        new THREE.PlaneGeometry(3.0,5.3),
-        material
-    );
-
-    shadow.rotation.x=-Math.PI/2;
-    shadow.position.y=0.087;
-    shadow.renderOrder=3;
-
-    shadow.userData.apexContactShadow=true;
-
-    scene.add(shadow);
-
-    return shadow;
+  return shadow;
 }

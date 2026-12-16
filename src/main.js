@@ -1,3 +1,7 @@
+import { graphics, touchControls } from './mobile.js';
+import { skidmarks } from './skidmarks.js';
+import { drivingEffects } from './driving-effects.js';
+import { italia } from './italia.js';
 import { drive, initialize } from './driving.js';
 import { driver } from './driver.js';
 import { engine } from './audio.js';
@@ -17,7 +21,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildTrack, ROAD_HALF_WIDTH } from './track.js';
+import { buildTrack } from './track.js';
 import { buildCar } from './car.js';
 import './style.css';
 
@@ -25,13 +29,16 @@ const viewport = document.getElementById('viewport');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9da2a6);
 scene.fog = new THREE.FogExp2(0x9da2a6, 0.0026);
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const params = new URLSearchParams(location.search);
+const quality = graphics(params, renderer);
+const low = !quality.cube;
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.86;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !low;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 viewport.appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(57, window.innerWidth / window.innerHeight, 0.14, 1600);
@@ -46,87 +53,87 @@ sun.shadow.camera.bottom = -38;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 480;
 sun.shadow.bias = -0.00008;
-sun.shadow.radius = 4;
+sun.shadow.radius = 5;
 sun.shadow.normalBias = 0.008;
 scene.add(sun, sun.target);
 scene.add(new THREE.HemisphereLight(0xc4cdd6, 0x343d2d, 0.2));
-const track = buildTrack(scene);
+const track = buildTrack(scene, quality.compact);
 const car = buildCar();
 scene.add(car.group);
-const params = new URLSearchParams(location.search);
-const quality = new Map(
-  Object.entries({
-    high: { cube: 128, spacing: 2, shadow: 2048, ao: 8, dpr: 1 },
-    extreme: { cube: 512, spacing: 0.55, shadow: 4096, ao: 24, dpr: 2 },
-  }),
-).get(params.get('quality')) ?? { cube: 256, spacing: 1.15, shadow: 3072, ao: 12, dpr: 1.5 };
-renderer.setPixelRatio(Math.min(devicePixelRatio, quality.dpr));
 sun.shadow.mapSize.setScalar(quality.shadow);
+const marks = skidmarks(scene, car, track);
+const effects = drivingEffects(scene);
 const contactShadow = createContactShadow(scene);
-const probe = vehicleProbe(scene, renderer, car, contactShadow, quality);
+const probe = low ? null : vehicleProbe(scene, renderer, car, contactShadow, quality);
 const mirror = roadMirror(
   scene,
   renderer,
   camera,
-  quality.cube === 128 ? 0.33 : quality.cube === 256 ? 0.55 : 0.85,
+  quality.compact ? 0.25 : quality.cube === 128 ? 0.33 : quality.cube === 256 ? 0.55 : 0.85,
 );
+let updateWind;
 const ready = Promise.all([
   track.foliage,
-  installOvercast(scene, renderer),
-  installPhysicalSurfaces(scene).then(() => finishSurfaces(scene, mirror.uniforms)),
-  upgradeCar(car, probe.map),
+  installOvercast(scene, quality.compact),
+  installPhysicalSurfaces(scene, quality.compact).then(() => finishSurfaces(scene, mirror.uniforms)),
+  upgradeCar(car, probe?.map ?? null),
 ]);
 
-const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-const composer = new EffectComposer(
-  renderer,
-  new THREE.WebGLRenderTarget(size.x, size.y, {
-    type: THREE.HalfFloatType,
-    samples: quality.cube === 128 ? 2 : 4,
-  }),
-);
-composer.setSize(innerWidth, innerHeight);
-
-composer.addPass(new RenderPass(scene, camera));
-const gtao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
-
-gtao.updateGtaoMaterial({
-  radius: 0.8,
-  distanceExponent: 1.3,
-  thickness: 0.8,
-  scale: 1,
-  samples: quality.ao,
-  screenSpaceRadius: false,
-});
-
-gtao.blendIntensity = 0.68;
-// The normal override would turn alpha-cut foliage and wire mesh into solid walls.
+let composer, gtao;
 const cutouts = scene.children.filter((o) => o.material?.transparent || o.material?.alphaTest);
 const tufts = scene.children.filter((o) => o.name === 'Verge tufts');
 cutouts.push(...tufts);
-gtao.normalMaterial.side = THREE.DoubleSide;
-const renderAO = gtao.render.bind(gtao);
-gtao.render = (...args) => {
-  const visibility = cutouts.map((o) => o.visible);
-  for (const o of cutouts) o.visible = false;
-  renderer.shadowMap.autoUpdate = false;
-  try {
-    renderAO(...args);
-  } finally {
-    renderer.shadowMap.autoUpdate = true;
-    cutouts.forEach((o, i) => (o.visible = visibility[i]));
-  }
-};
-composer.addPass(gtao);
+if (!low) {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  composer = new EffectComposer(
+    renderer,
+    new THREE.WebGLRenderTarget(size.x, size.y, {
+      type: THREE.HalfFloatType,
+      samples: quality.compact ? 0 : quality.cube === 128 ? 2 : 4,
+    }),
+  );
+  composer.setSize(innerWidth, innerHeight);
 
-composer.addPass(new OutputPass());
+  composer.addPass(new RenderPass(scene, camera));
+  gtao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
 
-const smaa = new SMAAPass();
-composer.addPass(smaa);
+  gtao.updateGtaoMaterial({
+    radius: 0.8,
+    distanceExponent: 1.3,
+    thickness: 0.8,
+    scale: 1,
+    samples: quality.ao,
+    screenSpaceRadius: false,
+  });
+
+  gtao.blendIntensity = 0.53;
+  // The normal override would turn alpha-cut foliage and wire mesh into solid walls.
+  gtao.normalMaterial.side = THREE.DoubleSide;
+  const renderAO = gtao.render.bind(gtao);
+  gtao.render = (...args) => {
+    const visibility = cutouts.map((o) => o.visible);
+    for (const o of cutouts) o.visible = false;
+    renderer.shadowMap.autoUpdate = false;
+    try {
+      renderAO(...args);
+    } finally {
+      renderer.shadowMap.autoUpdate = true;
+      cutouts.forEach((o, i) => (o.visible = visibility[i]));
+    }
+  };
+  composer.addPass(gtao);
+
+  composer.addPass(effects.pass);
+  composer.addPass(new OutputPass());
+
+  const smaa = new SMAAPass();
+  composer.addPass(smaa);
+  if (quality.compact) gtao.enabled = false;
+}
 
 // Press F8 to compare ambient occlusion.
 window.addEventListener('keydown', (event) => {
-  if (event.code === 'F8') {
+  if (gtao && event.code === 'F8') {
     $('ao').checked = gtao.enabled = !gtao.enabled;
   }
 });
@@ -147,11 +154,13 @@ const state = {
 const starting = track.pointAt(0.06, 0, 0.061);
 const startingTangent = track.tangentAt(0.06);
 function reset() {
+  marks.reset();
+  effects.reset();
   car.shell.rotation.set(0, 0, 0);
   car.group.position.copy(starting);
   state.heading = Math.atan2(startingTangent.x, startingTangent.z);
   car.group.rotation.y = state.heading;
-  initialize(state);
+  initialize(state, italia);
   state.speed = 0;
   state.steer = 0;
   state.progress = 0.06;
@@ -160,6 +169,12 @@ function reset() {
 }
 reset();
 const $ = (id) => document.getElementById(id);
+const clearTouch = touchControls(input, pauseGame, () => {
+  reset();
+  chaseInitialized = false;
+});
+$('ao').checked = !!gtao?.enabled;
+$('ao').disabled = low;
 const speedEl = $('speed'),
   gearEl = $('gear'),
   lapEl = $('lap-time'),
@@ -186,7 +201,9 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => input.delete(e.code));
 window.addEventListener('blur', () => input.clear());
 function pauseGame(on) {
+  clearTouch();
   input.clear();
+  document.body.classList.toggle('driving', !on);
   if (on) $('pause').showModal();
   else $('pause').close();
   audio?.pause(on);
@@ -200,18 +217,20 @@ $('restart').onclick = () => {
   reset();
   chaseInitialized = false;
   pauseGame(false);
+  audio?.ignite();
 };
 $('ao').onchange = (e) => (gtao.enabled = e.target.checked);
 $('scale').onchange = (e) => {
   const ratio = Number(e.target.value) * Math.min(devicePixelRatio, quality.dpr);
   renderer.setPixelRatio(ratio);
-  composer.setPixelRatio(ratio);
+  composer?.setPixelRatio(ratio);
 };
 $('start').addEventListener('click', () => {
   $('welcome').classList.add('dismissed');
   $('hud').classList.remove('hidden');
   $('footer-status').textContent = 'FREE PRACTICE / ACTIVE';
   audio ??= engine();
+  document.body.classList.add('driving');
   running = true;
   reset();
 });
@@ -220,15 +239,22 @@ const cameraTarget = new THREE.Vector3(),
 function fixedUpdate(dt) {
   state.elapsed += dt;
   const previous = state.speed;
-  const actualSteer = drive(state, car.group.position, track, input, dt, $('assist').checked);
+  const actualSteer = drive(state, car.group.position, track, input, dt, $('assist').checked, italia);
+  marks.update(state);
+  effects.contact(state);
   car.group.rotation.y = state.heading;
   car.shell.rotation.z = THREE.MathUtils.damp(
     car.shell.rotation.z,
-    -state.steer * state.speed * 0.00075,
+    THREE.MathUtils.clamp(-state.yaw * state.speed * 0.0014, -0.035, 0.035),
     4,
     dt,
   );
-  car.shell.rotation.x = THREE.MathUtils.damp(car.shell.rotation.x, (previous - state.speed) * 0.009, 4, dt);
+  car.shell.rotation.x = THREE.MathUtils.damp(
+    car.shell.rotation.x,
+    THREE.MathUtils.clamp(((previous - state.speed) / dt) * 0.001, -0.017, 0.02),
+    4,
+    dt,
+  );
   car.wheels.forEach((w) => {
     w.rotation.rotation.x += (state.speed * dt) / car.wheelRadius;
     if (w.steer) w.pivot.rotation.y = actualSteer;
@@ -278,7 +304,17 @@ function updateCamera(dt) {
 
   camera.lookAt(cameraTarget);
 
-  camera.fov = 62;
+  if (state.impact > 0.02)
+    camera.rotateZ(
+      state.impactSide * state.impact * 0.013 * Math.sin(105 * (state.elapsed - state.impactTime)),
+    );
+  // Keep the rear wheels inside narrow portrait screens at the same chase distance.
+  camera.fov =
+    camera.aspect < 0.6
+      ? THREE.MathUtils.radToDeg(
+          2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(31)) * 0.6) / camera.aspect),
+        )
+      : 62;
   camera.updateProjectionMatrix();
 
   sun.position.copy(car.group.position).add(new THREE.Vector3(-110, 210, -85));
@@ -290,11 +326,11 @@ let review = null,
   cpu = 0;
 renderer.info.autoReset = false;
 const profile = params.has('profile') ? profiler(renderer) : null;
-if (profile) {
+if (profile && composer) {
   for (const [i, pass] of composer.passes.entries()) {
     const draw = pass.render.bind(pass);
     pass.render = (...args) => {
-      profile.begin(['scene', 'ao', 'output', 'smaa'][i]);
+      profile.begin(['scene', 'ao', 'speed', 'output', 'smaa'][i]);
       draw(...args);
       profile.end();
     };
@@ -330,6 +366,7 @@ if (params.has('inspect')) {
       return {
         gpu: profile?.report(),
         cpu,
+        ignitionAge: audio?.ignitionAge(),
         ...renderer.info.render,
         ...renderer.info.memory,
         error: gl.getError(),
@@ -362,7 +399,7 @@ function animate() {
   audio?.update(state, $('volume').valueAsNumber / 100);
   contactShadow.position.x = car.group.position.x;
   contactShadow.position.z = car.group.position.z;
-  contactShadow.rotation.z = -state.heading;
+  contactShadow.rotation.z = state.heading;
   updateCamera(dt);
   if (review) {
     const [from, to, fov] = review;
@@ -372,29 +409,35 @@ function animate() {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
+  updateWind(state.elapsed);
+  effects.update(camera, car.group, state, Boolean(review), audio?.ignitionAge());
   // Small verge blades are below one pixel in most secondary views.
   for (const o of tufts) o.visible = false;
   mirror.uniforms.filmEnabled.value = false;
   profile?.begin('probe');
-  probe.update();
+  probe?.update();
   profile?.begin('mirror');
-  mirror.update();
+  if (!low) mirror.update();
   profile?.end();
   for (const o of tufts) o.visible = o.boundingSphere.center.distanceTo(camera.position) < 100;
-  mirror.uniforms.filmEnabled.value = true;
-  composer.render();
+  mirror.uniforms.rainTime.value = state.elapsed;
+  mirror.uniforms.filmEnabled.value = !low;
+  if (low) renderer.render(scene, camera);
+  else composer.render();
   cpu = performance.now() - start;
 }
 window.addEventListener('resize', () => {
   const w = window.innerWidth,
     h = window.innerHeight;
   renderer.setSize(w, h);
-  composer.setSize(w, h);
+  composer?.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 });
 ready
-  .then(async () => {
+  .then(async ([trees]) => {
+    updateWind = trees;
+    cutouts.push(...scene.children.filter((o) => o.name === 'Woodland'));
     poseDriver = await driver(car);
     car.lamps = car.shell.getObjectByName('brakes')?.material;
     $('loading').classList.add('done');

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#111918" />
     <meta name="description" content="APEX — a cinematic 3D racing circuit demo." />
     <link rel="icon" href="data:," /><title>APEX — Circuit One</title>
@@ -18,13 +18,18 @@
         <h1>THE ART<br/>OF <em>SPEED.</em></h1>
         <p class="intro">One car. One circuit. Nothing between you and the asphalt.</p>
         <button id="start" class="start-button"><span>START ENGINE</span><span class="arrow">↗</span></button>
-        <p class="welcome-note">DESIGNED FOR DESKTOP · HEADPHONES RECOMMENDED</p>
+        <p class="welcome-note">HEADPHONES RECOMMENDED</p>
       </section>
       <div id="hud" class="hud hidden">
         <div class="session-details"><span class="small-label">TRACK SESSION</span><strong>FIELD CIRCUIT</strong><span class="session-sub">01 / FREE PRACTICE</span></div>
         <div class="lap-board"><span class="small-label">LAP TIME</span><strong id="lap-time">00:00.000</strong><span class="last-lap">BEST <span id="best-lap">—</span></span></div>
         <div class="speed-unit"><div class="speed-number" id="speed">000</div><div class="speed-bottom"><span>KM/H</span><span class="gear" id="gear">N</span></div><div class="speed-line"><div id="speed-fill"></div></div></div>
         <div class="hint"><span>W / ↑ <b>ACCELERATE</b></span><span>S / ↓ <b>BRAKE</b></span><span>A D / ← → <b>STEER</b></span><span>R <b>RESET</b></span><span>SPACE <b>HANDBRAKE</b></span><span>ESC <b>PAUSE</b></span></div>
+      </div>
+      <div id="controls" aria-label="Driving controls">
+        <div class="utilities"><button id="touch-pause" aria-label="Pause">Ⅱ</button><button id="touch-reset" aria-label="Reset car">↻</button></div>
+        <div class="steering"><button data-key="KeyA" aria-label="Steer left">◀</button><button data-key="KeyD" aria-label="Steer right">▶</button></div>
+        <div class="pedals"><button data-key="Space">Handbrake</button><button data-key="KeyS" aria-label="Brake and reverse">Brake</button><button data-key="KeyW">Gas</button></div>
       </div>
       <div class="footer-line"><span>APEX MOTORSPORT LAB</span><span id="footer-status">INTERACTIVE DRIVING STUDY</span><span>© 2026 APEX</span></div>
       <div id="loading" class="loading">PREPARING THE CIRCUIT<span class="loading-dots">...</span></div>
@@ -35,7 +40,10 @@
     <label>Volume <input type="range" id="volume" value="45" aria-label="Volume"></label>
     <label>Grip assist <input type="checkbox" id="assist" checked></label>
     <label>Ambient occlusion <input type="checkbox" id="ao" checked></label>
+    <label>Graphics <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option><option value="extreme">Extreme</option></select></label>
+    <button id="apply" hidden>APPLY &amp; RELOAD</button>
     <label>Render scale <select id="scale"><option value="1">100%</option><option value=".85">85%</option><option value=".7">70%</option></select></label>
+    <a class="credits" href="/credits.txt" target="_blank" rel="noopener">Asset credits</a>
     <button id="resume">RESUME</button><button id="restart">RESTART</button>
     </dialog></body>
 </html>

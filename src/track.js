@@ -5,6 +5,41 @@ import * as THREE from 'three';
 // asphalt, markings, road-edge detection and the visual track infrastructure.
 const N = 480;
 export const ROAD_HALF_WIDTH = 9.1;
+const railOffset = ROAD_HALF_WIDTH + 1.25;
+const circuitFurniture = {
+  huts: [
+    [48, -1],
+    [112, 1],
+    [202, -1],
+    [279, 1],
+    [373, -1],
+    [458, -1],
+  ],
+  timingLine: 0,
+  tireBanks: [
+    [36, -1],
+    [189, -1],
+    [338, -1],
+    [376, 1],
+    [408, -1],
+    [445, -1],
+  ],
+  turns: [
+    [36, -1],
+    [189, -1],
+    [298, -1],
+    [376, 1],
+    [408, -1],
+    [445, -1],
+  ],
+  nets: [
+    [0, 47, -1],
+    [90, 125, 1],
+    [172, 217, -1],
+    [290, 348, -1],
+    [420, 480, -1],
+  ],
+};
 const anchors = [
   [-180, -10],
   [-176, 89],
@@ -111,7 +146,7 @@ function makeInstancedRoadside(scene) {
   const dummy = new THREE.Object3D();
 
   for (const side of [-1, 1]) {
-    const offset = side * (ROAD_HALF_WIDTH + 1.25);
+    const offset = side * railOffset;
 
     // Corrugated W-profile galvanized guardrail.
     const profile = [
@@ -207,8 +242,13 @@ function makeInstancedRoadside(scene) {
     scene.add(posts, bolts, reflectors);
   }
 }
-export function buildTrack(scene) {
-  const foliage = countryside(scene, { nearest, point, tangent, N, length: curve.getLength() });
+export function buildTrack(scene, compact = false) {
+  const foliage = countryside(
+    scene,
+    { nearest, point, tangent, N, length: curve.getLength() },
+    circuitFurniture,
+    compact,
+  );
   const gravel = texture(7, [92, 86, 74], [165, 152, 127]);
   gravel.repeat.set(1, 36);
   const verge = new THREE.Mesh(
@@ -316,10 +356,12 @@ export function buildTrack(scene) {
   }
   makeInstancedRoadside(scene);
 
-  addGrass(scene);
+  if (!compact) addGrass(scene);
   // Grass surface uses photographic PBR textures.
   return {
     foliage,
+    roadWidth: ROAD_HALF_WIDTH * 2,
+    railLimit: railOffset - 0.04,
     pointAt: (u, offset = 0, y = 0.38) => point(Math.round((((u % 1) + 1) % 1) * N) % N, offset, y),
     tangentAt: (u) => tangent[Math.round((((u % 1) + 1) % 1) * N) % N].clone(),
     nearest: nearest,
@@ -355,8 +397,28 @@ function nearest(pos) {
       index = i;
     }
   }
-  const offset = pos.clone().sub(center[index]).dot(normal[index]);
-  return { index, progress: index / N, offset, distance: Math.sqrt(best), tangent: tangent[index] };
+  let u = index,
+    closest = best;
+  for (const direction of [-1, 1]) {
+    const a = center[index],
+      b = center[(index + direction + N) % N];
+    const x = b.x - a.x,
+      z = b.z - a.z;
+    const t = THREE.MathUtils.clamp(((pos.x - a.x) * x + (pos.z - a.z) * z) / (x * x + z * z), 0, 1);
+    const d = (pos.x - a.x - x * t) ** 2 + (pos.z - a.z - z * t) ** 2;
+    if (d < closest) {
+      closest = d;
+      u = index + direction * t;
+    }
+  }
+  const j = Math.floor(u),
+    fraction = u - j,
+    k = (j + N) % N,
+    next = (k + 1) % N;
+  const dir = tangent[k].clone().lerp(tangent[next], fraction).normalize();
+  const delta = pos.clone().sub(center[k].clone().lerp(center[next], fraction));
+  const offset = -dir.z * delta.x + dir.x * delta.z;
+  return { index, progress: ((u + N) % N) / N, offset, distance: Math.sqrt(closest), tangent: dir };
 }
 function addGrass(scene) {
   let seed = 17391;
@@ -369,7 +431,7 @@ function addGrass(scene) {
   const vertices = [];
   const indices = [];
 
-  // Thin triangular blades, not wide plastic ribbons.
+  const bladeColors = [];
   for (let i = 0; i < 6; i++) {
     const angle = (i * Math.PI) / 3 + random() * 0.7;
     const x = Math.cos(angle);
@@ -382,18 +444,20 @@ function addGrass(scene) {
 
     vertices.push(-x * width, 0, -z * width, x * width, 0, z * width, x * 0.028 + 0.012, height, z * 0.034);
 
+    bladeColors.push(0.26, 0.26, 0.18, 0.26, 0.26, 0.18, 1.18, 1.11, 0.86);
     indices.push(base, base + 1, base + 2);
   }
 
   const geometry = new THREE.BufferGeometry();
 
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(bladeColors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
 
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    vertexColors: true,
     roughness: 1,
     metalness: 0,
     side: THREE.DoubleSide,

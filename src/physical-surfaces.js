@@ -44,8 +44,8 @@ function worldUV(mesh, scale) {
     );
 }
 
-async function applySurface(mesh, kind) {
-    const prefix = `/assets/pbr/${kind}`;
+async function applySurface(mesh, kind, compact) {
+    const prefix = compact ? `/mobile/${kind}` : `/assets/pbr/${kind}`;
 
     const [color, normal, roughness] = await Promise.all([
         load(`${prefix}-color.jpg`, true),
@@ -103,7 +103,7 @@ async function applySurface(mesh, kind) {
     material.needsUpdate = true;
 }
 
-export async function installPhysicalSurfaces(scene) {
+export async function installPhysicalSurfaces(scene, compact) {
     const jobs = [];
 
     scene.traverse(object => {
@@ -121,7 +121,7 @@ export async function installPhysicalSurfaces(scene) {
         const kind = names[material.name];
 
         if (kind) {
-            jobs.push(applySurface(object, kind));
+            jobs.push(applySurface(object, kind, compact));
         }
     });
 

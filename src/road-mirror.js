@@ -1,3 +1,4 @@
+import { rainFilm } from './rain.js';
 import * as T from 'three';
 
 export function roadMirror(scene, renderer, camera, scale) {
@@ -13,11 +14,13 @@ export function roadMirror(scene, renderer, camera, scale) {
     reflectedScene: { value: target.texture },
     reflectedVP: { value: new T.Matrix4() },
     filmEnabled: { value: false },
+    rainTime: { value: 0 },
   };
   const omit = scene.children.filter(
     (o) =>
       ['RacingAsphalt', 'RacingGravel', 'RacingGrass'].includes(o.material?.name) ||
-      o.userData.apexContactShadow,
+      o.userData.apexContactShadow ||
+      o.name === 'Tire marks',
   );
   function update() {
     renderer.getDrawingBufferSize(size);
@@ -52,6 +55,7 @@ export function wetFilm(shader, uniforms) {
     'attribute vec2 path; varying vec2 trackPos;\n' +
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntrackPos=path;');
   shader.fragmentShader =
+    rainFilm +
     'varying vec2 trackPos; uniform sampler2D reflectedScene; uniform mat4 reflectedVP; uniform bool filmEnabled;\n' +
     shader.fragmentShader;
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -63,9 +67,12 @@ export function wetFilm(shader, uniforms) {
       float edge=smoothstep(.0,.04,min(min(st.x,st.y),min(1.-st.x,1.-st.y)));
       vec3 n=inverseTransformDirection(normal,viewMatrix);
       float fresnel=.021+.979*pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),5.);
-      vec2 ripple=n.xz*vec2(.045,.15)*(1.1-.68*wet);
+      vec3 impact=rainImpact(apexWorld.xz);
+      vec2 slope=(viewMatrix*vec4(impact.x,0.,impact.y,0.)).xy;
+      vec2 ripple=slope*.014+n.xz*vec2(.045,.15)*(1.1-.68*wet);
       vec3 reflected=textureLod(reflectedScene,st+ripple,4.6-3.7*wet).rgb;
       outgoingLight=mix(outgoingLight,totalDiffuse*(1.-fresnel)+reflected*fresnel,edge*wet);
+      outgoingLight+=vec3(.17,.19,.2)*impact.z*wet;
     }
     #include <opaque_fragment>
   `,

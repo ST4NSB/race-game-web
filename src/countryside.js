@@ -1,7 +1,9 @@
+import { forestFloor } from './forest-floor.js';
+import { plantWoodland } from './woodland.js';
+import { trackside } from './trackside.js';
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function countryside(scene, { nearest, point, tangent, N, length }) {
+export function countryside(scene, { nearest, point, tangent, N, length }, layout, compact) {
   let seed = 684;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const { sin, cos } = Math;
@@ -29,18 +31,11 @@ export function countryside(scene, { nearest, point, tangent, N, length }) {
   grass.receiveShadow = true;
   scene.add(grass);
 
-  let loaded;
-  const ready = new Promise((resolve) => {
-    loaded = resolve;
-  });
-  const foliage = new T.TextureLoader().load('/woodland.webp', loaded, undefined, (error) => {
-    leaves.visible = false;
-    console.error(error);
-    loaded();
-  });
-  foliage.colorSpace = T.SRGBColorSpace;
-  const leaves = new T.MeshBasicMaterial({ map: foliage, alphaTest: 0.42, side: T.DoubleSide });
-  const dummy = new T.Object3D();
+  const textures = new T.TextureLoader();
+  const foliage = Promise.all([
+    textures.loadAsync('/woodland.webp'),
+    compact ? null : textures.loadAsync('/nature/canopy.webp'),
+  ]);
   const batches = [[], []];
   for (let i = 0; i < 520; i++) {
     const X = rand() * 940 - 470,
@@ -56,15 +51,6 @@ export function countryside(scene, { nearest, point, tangent, N, length }) {
       const y = height(x, z, d) - 0.4 - (k < 4 ? h * 0.28 : 0);
       const shade = 0.55 + rand() * 0.45;
       batches[species].push({ x, y, z, h, angle: rand() * Math.PI, shade });
-      // Bake broad canopy occlusion into the field vertices.
-      const ix = Math.round((x + 700) * 0.3),
-        iz = Math.round((z + 700) * 0.3);
-      for (let u = -3; u <= 3; u++)
-        for (let w = -3; w <= 3; w++) {
-          const j = ((iz + w) * 421 + ix + u) * 3;
-          const f = 0.38 + 0.62 * T.MathUtils.smoothstep(Math.hypot(u, w), 0, h * 0.17);
-          for (let c = 0; c < 3; c++) shades[j + c] = Math.min(shades[j + c], f);
-        }
     }
   }
   // Low scrub along sheltered outer banks, breaking up exposed tree bases.
@@ -83,166 +69,50 @@ export function countryside(scene, { nearest, point, tangent, N, length }) {
       });
     }
   }
-  field.setAttribute('color', new T.Float32BufferAttribute(shades, 3));
-  batches.forEach((trees, species) => {
-    const g = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++)
-      uv.setX(i, species ? 0.58 + uv.getX(i) * 0.388 : 0.006 + 0.546 * uv.getX(i));
-    const woods = new T.InstancedMesh(g, leaves, trees.length * 2);
-    let id = 0;
-    for (const { x, y, z, h, angle, shade } of trees) {
-      dummy.position.set(x, y, z);
-      dummy.scale.set(h * (species ? 0.8 : 1.13), h, 1);
-      for (const theta of [angle, angle + Math.PI / 2]) {
-        dummy.rotation.y = theta;
-        dummy.updateMatrix();
-        woods.setMatrixAt(id, dummy.matrix);
-        woods.setColorAt(id++, new T.Color(shade * 0.79, shade, shade * 0.97));
-      }
-    }
-    woods.name = 'Woodland';
-    scene.add(woods);
-  });
 
-  // Assemble painted posts and huts by finish, with local coordinates in metres.
-  const groups = new Map();
-  function box(i, offset, y, w, h, depth, color, along = 0) {
-    const p = point(i, offset, y).addScaledVector(tangent[i], along);
-    const g = new T.BoxGeometry(w, h, depth).rotateY(Math.atan2(tangent[i].x, tangent[i].z)).translate(...p);
-    if (!groups.has(color)) groups.set(color, []);
-    groups.get(color).push(g);
-  }
-  const steel = 0x727674,
-    frame = 0x25312e,
-    siding = 0xd2cfc0;
-  for (const [i, s] of [
-    [48, -1],
-    [112, 1],
-    [202, -1],
-    [279, 1],
-    [373, -1],
-    [458, -1],
-  ]) {
-    const b = s * 15;
-    box(i, b, 0.16, 3.45, 0.42, 4.55, 0x908e84);
-    box(i, b, 0.92, 3, 1.26, 4, 0x566967);
-    box(i, b, 1.54, 3.19, 0.11, 4.19, siding);
-    box(i, b, 2.85, 3.51, 0.09, 4.52, frame);
-    for (const end of [-1, 1]) {
-      for (const x of [-0.48, 0.48]) box(i, b + x, 2.2, 0.056, 1.28, 0.08, siding, end * 1.98);
-      box(i, b, 0.95, 2.96, 0.14, 0.05, 0xd95619, end * 2.01);
-      box(i, b + 1.23, 1.5, 0.075, 2.94, 0.075, steel, end * 2.07);
-    }
-    box(i, b, 2.18, 2.94, 1.26, 3.94, 0x384f5c);
-    box(i, b, 2.98, 3.65, 0.32, 4.65, siding);
-    box(i, b, 3.17, 3.75, 0.09, 4.75, frame);
-    for (const side of [-1, 1]) {
-      for (let j = -2; j <= 2; j++) box(i, b + side * 1.49, 2.2, 0.09, 1.35, 0.09, siding, j);
-      for (let j = -1.9; j < 2; j += 0.18) box(i, b + side * 1.51, 0.94, 0.035, 1.14, 0.04, steel, j);
-    }
-    box(i, b, 4.57, 0.048, 3, 0.048, steel);
-    box(i, s * 10.83, 0.78, 0.62, 1.6, 1.05, 0xef580a);
-  }
-  for (const [turn, s] of [
-    [61, -1],
-    [146, -1],
-    [246, -1],
-    [333, -1],
-    [430, -1],
-  ]) {
-    for (const m of [150, 100, 50]) {
-      const i = (turn - Math.round((m * N) / length) + N) % N;
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 256;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#eeeedd';
-      ctx.fillRect(0, 0, 512, 256);
-      ctx.fillStyle = '#16171b';
-      ctx.font = 'bold 216px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillText(m, 256, 207);
-      const map = new T.CanvasTexture(c);
-      map.colorSpace = T.SRGBColorSpace;
-      const sign = new T.Mesh(new T.PlaneGeometry(1.72, 0.86), new T.MeshStandardMaterial({ map }));
-      sign.position.copy(point(i, s * 11.72, 1.56));
-      sign.rotation.y = Math.atan2(tangent[i].x, tangent[i].z) + Math.PI;
-      scene.add(sign);
-      box(i, s * 11.72, 1.56, 1.76, 0.9, 0.07, frame, 0.04);
-      for (const dx of [-0.6, 0.6]) box(i, s * 11.72 + dx, 0.65, 0.065, 1.45, 0.065, steel, 0.1);
-    }
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.strokeStyle = '#464940';
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 256; i += 32) {
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 256);
-    ctx.moveTo(0, i);
-    ctx.lineTo(256, i);
-  }
-  ctx.stroke();
-  const wire = new T.CanvasTexture(canvas);
-  wire.wrapS = wire.wrapT = T.RepeatWrapping;
-  wire.colorSpace = T.SRGBColorSpace;
-  wire.anisotropy = 8;
-  const net = new T.MeshBasicMaterial({
-    map: wire,
-    transparent: true,
-    side: T.DoubleSide,
-    depthWrite: false,
-    opacity: 0.76,
+  // Independent UV set keeps canopy shade anchored when the grass texture tiles.
+  field.setAttribute('uv1', field.attributes.uv.clone());
+  grass.material.aoMap = canopyShade(batches, field.parameters.width);
+  grass.material.aoMapIntensity = 0.68;
+  field.setAttribute('color', new T.Float32BufferAttribute(shades, 3));
+  trackside(scene, { point, tangent, N, length }, layout);
+  const floor = compact ? null : forestFloor(scene, { point, nearest, field, N, rand, layout });
+  return Promise.all([floor, foliage]).then(([, [atlas, canopy]]) => {
+    if (canopy) canopy.colorSpace = T.SRGBColorSpace;
+    atlas.colorSpace = T.SRGBColorSpace;
+
+    return plantWoodland(scene, batches, atlas, canopy, nearest);
   });
-  for (const [start, end, s] of [
-    [0, 47, -1],
-    [90, 125, 1],
-    [172, 217, -1],
-    [290, 348, -1],
-    [420, 480, -1],
-  ]) {
-    const pos = [],
-      uv = [],
-      idx = [];
-    for (let i = start; i <= end; i++) {
-      const j = i % N,
-        k = pos.length / 3;
-      for (const y of [0.35, 3.65]) {
-        pos.push(...point(j, s * 11.06, y));
-        uv.push(i * 2.7, y);
-      }
-      if (i < end) idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
-      if (i % 2 === 0) box(j, s * 11, 1.84, 0.105, 3.85, 0.105, steel);
+}
+
+// Stamp a reusable soft contact and a wider, slightly offset crown on the terrain.
+function canopyShade(batches, width) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 2048;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(canvas.width / width, canvas.height / width);
+  const stamp = document.createElement('canvas');
+  stamp.width = stamp.height = 64;
+  const brush = stamp.getContext('2d');
+  const g = brush.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(0,0,0,.92)');
+  g.addColorStop(0.38, 'rgba(0,0,0,.52)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  brush.fillStyle = g;
+  brush.fillRect(0, 0, 64, 64);
+  for (const trees of batches)
+    for (const { x, z, h } of trees) {
+      const r = h < 9 ? h * 0.65 : h * 0.54;
+      ctx.globalAlpha = 0.54;
+      ctx.drawImage(stamp, x - r * 0.87, z - r, 2 * r, 1.8 * r);
+      ctx.globalAlpha = 0.9;
+      const foot = Math.min(2.4, r * 0.65);
+      ctx.drawImage(stamp, x - foot, z - foot, foot * 2, foot * 2);
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    scene.add(new T.Mesh(g, net));
-    for (const y of [0.96, 3.63]) {
-      const points = [];
-      for (let j = start; j <= end; j++) points.push(point(j % N, s * 11, y));
-      scene.add(
-        new T.Mesh(
-          new T.TubeGeometry(new T.CatmullRomCurve3(points), points.length * 2, 0.021, 6),
-          new T.MeshStandardMaterial({ color: steel, metalness: 0.7, roughness: 0.4 }),
-        ),
-      );
-    }
-  }
-  for (const [color, parts] of groups) {
-    const o = new T.Mesh(
-      mergeGeometries(parts),
-      new T.MeshStandardMaterial({
-        color,
-        roughness: color === 0x384f5c ? 0.09 : 0.56,
-        metalness: color === steel ? 0.65 : 0,
-      }),
-    );
-    o.castShadow = o.receiveShadow = true;
-    scene.add(o);
-  }
-  return ready;
+  const map = new T.CanvasTexture(canvas);
+  map.channel = 1;
+  return map;
 }

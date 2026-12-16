@@ -13,6 +13,25 @@ try {
   browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu'] });
   const p = await browser.newPage({ viewport: { width, height: (width * 9) / 16 } });
   const errors = [];
+  // Observe the actual mixed output without adding instrumentation to the game.
+  await p.addInitScript(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (destination === this.context.destination) {
+        const meter = this.context.createAnalyser();
+        connect.call(this, meter);
+        window.reviewAudio = () => {
+          const data = new Float32Array(meter.fftSize);
+          meter.getFloatTimeDomainData(data);
+          return { state: meter.context.state, peak: data.reduce((a, b) => Math.max(a, Math.abs(b)), 0) };
+        };
+      }
+      return connect.call(this, destination, ...args);
+    };
+  });
+  p.on('console', (m) => {
+    if (m.type() === 'error') console.error(m.text().slice(-600));
+  });
   p.on('pageerror', (e) => errors.push(String(e)));
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -24,12 +43,18 @@ try {
     waitUntil: 'domcontentloaded',
   });
   await p.click('#start');
-  await p.waitForTimeout(1800);
+  await p.waitForFunction(() => Number.isFinite(apex.stats().ignitionAge) && apex.stats().ignitionAge >= 0);
+  await p.screenshot({ path: dir + '/ignition.png' });
+  await p.waitForTimeout(1600);
   const shot = async (n) => {
     await p.waitForTimeout(170);
     await p.screenshot({ path: dir + '/' + n + '.png' });
   };
   await shot('chase');
+  const sound = await p.evaluate(() => window.reviewAudio());
+  console.log('Audio', sound);
+  assert.ok(sound.peak > 0.001 && sound.state === 'running');
+  assert.equal(await p.locator('#viewport canvas').evaluate((e) => getComputedStyle(e).cursor), 'none');
   await p.addStyleTag({
     content: '#app > :not(#viewport):not(#vignette):not(#grain){display:none!important}',
   });
@@ -63,6 +88,36 @@ try {
     apex.advance(27, ['KeyD']);
   });
   await shot('turn');
+  await p.evaluate(() => {
+    apex.view(null, 0.06, 32);
+    apex.advance(55, ['Space', 'KeyD']);
+  });
+  await shot('drift');
+  await p.evaluate(() => {
+    apex.view(null, 0.06, 18);
+    apex.advance(115, ['Space']);
+    apex.advance(12, ['KeyW']);
+  });
+  await shot('launch');
+  await p.evaluate(() => apex.view([[3.8, 1.2, 3], [3.8, 0, 5.3], 49]));
+  await shot('rain');
+  await p.evaluate(() => apex.view([[6, 1.8, 0], [27, 4, 10], 52]));
+  await shot('woodland');
+  await p.evaluate(() => apex.view([[12, 2, 0], [32, 9, 10], 53]));
+  await shot('canopy');
+  await p.evaluate(() => apex.view(null, 0.969));
+  await shot('timing-bridge');
+  const grind = await p.evaluate(() => {
+    apex.view(null, 0.06, 47);
+    for (let i = 0; i < 500; i++) {
+      apex.advance(1, ['KeyW', 'KeyA']);
+      const s = apex.stats();
+      if (s.contact && s.scrape > 0.45 && s.impactTime > 0 && s.elapsed - s.impactTime > 0.33)
+        return s.contact;
+    }
+  });
+  assert.ok(grind, 'sustained moving rail contact after the initial impact');
+  await shot('grind');
   await p.evaluate(() => {
     apex.view(null, 0.06, 58);
     apex.drive();
@@ -112,7 +167,7 @@ try {
     r: (s) => s.speed === 0,
   })) {
     await p.keyboard.down(key);
-    await p.waitForTimeout(350);
+    await p.waitForTimeout(key === 'ArrowDown' ? 650 : 350);
     await p.keyboard.up(key);
     const s = await p.evaluate(() => apex.stats());
     assert.ok(test(s), key);
@@ -122,6 +177,7 @@ try {
   const frozen = await p.evaluate(() => apex.stats().elapsed);
   await p.waitForTimeout(250);
   assert.equal(await p.evaluate(() => apex.stats().elapsed), frozen);
+  assert.equal(await p.evaluate(() => window.reviewAudio().state), 'suspended');
   await p.keyboard.press('Escape');
   await p.evaluate(() => {
     apex.view(null, 0.06, 18);
@@ -130,20 +186,23 @@ try {
   assert.equal(await p.evaluate(() => apex.stats().speed), 0);
   await shot('brake');
   const impact = await p.evaluate(() => {
-    apex.view(null, .06, 58);
-    let loss=0, peak=0, maxOffset=0, previous=58;
-    for(let i=0;i<420;i++){
-      apex.advance(1,['KeyW']);
-      const s=apex.stats();
-      maxOffset=Math.max(maxOffset,Math.abs(s.offset));
-      peak=Math.max(peak,s.impact);
-      loss=Math.max(loss,previous-s.speed);
-      previous=s.speed;
+    apex.view(null, 0.06, 58);
+    let loss = 0,
+      peak = 0,
+      maxOffset = 0,
+      previous = 58;
+    for (let i = 0; i < 420; i++) {
+      apex.advance(1, ['KeyW']);
+      const s = apex.stats();
+      maxOffset = Math.max(maxOffset, Math.abs(s.offset));
+      peak = Math.max(peak, s.impact);
+      loss = Math.max(loss, previous - s.speed);
+      previous = s.speed;
     }
-    return {loss,peak,maxOffset};
+    return { loss, peak, maxOffset };
   });
-  console.log('Rail contact',impact);
-  assert.ok(impact.maxOffset<9.2 && impact.peak>0 && impact.loss>0);
+  console.log('Rail contact', impact);
+  assert.ok(impact.maxOffset < 9.2 && impact.peak > 0 && impact.loss > 0);
   const lap = await p.evaluate(async () => {
     apex.view(null, 0.995);
     apex.advance(1900, []);

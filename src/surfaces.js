@@ -28,7 +28,7 @@ float apexFBM(vec2 p) {
 }
 `;
 
-function surfaceShader(material, type, uniforms) {
+function surfaceShader(material, type, uniforms, mud) {
   const colorCode = {
     asphalt: `
             float lane=abs(trackPos.x-2.7*sin(trackPos.y*.022));
@@ -58,6 +58,8 @@ function surfaceShader(material, type, uniforms) {
             #endif
             diffuseColor.rgb *= tint;
             diffuseColor.rgb *= mix(0.74,1.12,growth);
+            float bare=smoothstep(.57,.84,field*.61+growth*.39);
+            diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(mudMap,apexWorld.xz*.44).rgb*.48,bare*.62);
         `,
 
     gravel: `
@@ -69,6 +71,9 @@ function surfaceShader(material, type, uniforms) {
 
             diffuseColor.rgb *= mix(0.61,1.13,stones);
             diffuseColor.rgb *= mix(0.74,1.04,soil);
+            diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(mudMap,apexWorld.xz*.55).rgb*.52,
+              .85*smoothstep(11.9,13.07,margin)+.14*smoothstep(.5,.8,soil));
+            diffuseColor.rgb*=.63+.37*smoothstep(.0,.68,abs(abs(vergeOffset)-10.44));
         `,
 
     kerb: `
@@ -120,6 +125,10 @@ function surfaceShader(material, type, uniforms) {
   };
 
   material.onBeforeCompile = (shader) => {
+    if (type === 'grass' || type === 'gravel') {
+      shader.uniforms.mudMap = { value: mud };
+      shader.fragmentShader = 'uniform sampler2D mudMap;\n' + shader.fragmentShader;
+    }
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
       '#include <common>\nvarying vec3 apexWorld;',
@@ -170,6 +179,10 @@ function surfaceShader(material, type, uniforms) {
 }
 
 export function finishSurfaces(scene, uniforms) {
+  const mud = new THREE.TextureLoader().load('/detail/brown_mud_02.jpg');
+  mud.colorSpace = THREE.SRGBColorSpace;
+  mud.wrapS = mud.wrapT = THREE.RepeatWrapping;
+  mud.anisotropy = 8;
   const processed = new Set();
 
   scene.traverse((object) => {
@@ -208,7 +221,7 @@ export function finishSurfaces(scene, uniforms) {
     }
 
     if (type) {
-      surfaceShader(m, type, uniforms);
+      surfaceShader(m, type, uniforms, mud);
       processed.add(m);
     }
   });

@@ -13,13 +13,17 @@ export function finishCar(model, envMap) {
     ior: 1.42,
     specularIntensity: 0.32,
     clearcoat: 1,
-    clearcoatRoughness: 0.067,
+    clearcoatRoughness: 0.105,
     envMap,
     envMapIntensity: 1.04,
   });
+  const dust = new T.TextureLoader().load('/detail/brown_mud_02.jpg');
+  dust.wrapS = dust.wrapT = T.RepeatWrapping;
+  dust.anisotropy = 8;
+  paint.userData.dust = dust;
   const glass = new T.MeshPhysicalMaterial({
     color: 0x09161b,
-    roughness: 0.065,
+    roughness: 0.105,
     ior: 1.52,
     transparent: true,
     opacity: 0.63,
@@ -36,7 +40,7 @@ export function finishCar(model, envMap) {
     brakes: red,
     lights: metal(0x92999c, 0.15, 0.8),
     leds: metal(0xc7c8bd, 0.23, 0.7),
-    chrome: metal(0xc3c2bd, 0.18, 0.98),
+    chrome: metal(0xb6b5b2, 0.32, 0.98),
     metal: metal(0x898783, 0.34, 0.92),
     tire: metal(0x242326, 0.83),
     rim: metal(0xb9b8b5, 0.23, 0.86),
@@ -53,12 +57,42 @@ export function finishCar(model, envMap) {
     interior_light: metal(0x383435, 0.68),
     trim: metal(0x481112, 0.57),
   };
+  // The upper seal crosses several imported meshes. Their local origins differ.
+  for (const [part, height] of [
+    ['metal', 0.48],
+    ['interior_light', 0.48],
+    ['interior_dark', 0.47],
+    ['glass', 0.304],
+  ]) {
+    surfaceFinish(
+      materials[part],
+      'header-' + part,
+      `
+      if (localPos.x < 0. && localPos.z > ${height}) {
+        diffuseColor.rgb = vec3(.006);
+        metalnessFactor = 0.;
+        roughnessFactor = .88;
+      }
+    `,
+    );
+  }
   surfaceFinish(
     paint,
     'enamel',
     `
     // The imported body includes a thin painted lip along the black windscreen seal.
-    if(localPos.z>.465 && localPos.x<0.) diffuseColor.rgb=vec3(.006);
+    if(localPos.z>.438 && localPos.x<0.) {
+      diffuseColor.rgb=vec3(.006);
+      roughnessFactor=.84;
+    }
+    // Object-space road film collects along sills and behind the wheel arches.
+    float coatHeight=localPos.z+.70;
+    float sill=1.-smoothstep(.19,.62,coatHeight);
+    float wheelWake=1.-smoothstep(.25,1.05,abs(abs(localPos.x)-1.4));
+    float speck=texture2D(roadDust,localPos.xy*.67+localPos.zz*vec2(.13,.74)).r;
+    float dirt=sill*(.18+.28*wheelWake)*smoothstep(.015,.38,speck);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.077,.053),dirt);
+    roughnessFactor+=.35*dirt;
     float detail=1.-smoothstep(.001,.006,length(fwidth(localPos)));
     float peel=sin(2241.*localPos.x+495.*localPos.z)*sin(1431.*localPos.y+570.*localPos.z);
     roughnessFactor+=.03*detail*peel;
@@ -89,6 +123,23 @@ export function finishCar(model, envMap) {
     roughnessFactor-=.09*groove;
   `,
   );
+  // Thin mirror rims and exhaust tubes can occupy a fraction of a multisample
+  // pixel. Sample normals within the covered triangle instead of extrapolating.
+  for (const m of new Set(Object.values(materials))) {
+    const finish = m.onBeforeCompile;
+    const cacheKey = m.customProgramCacheKey();
+    m.customProgramCacheKey = () => cacheKey + '-centroid';
+    m.onBeforeCompile = function (shader, renderer) {
+      finish.call(this, shader, renderer);
+      for (const stage of ['vertex', 'fragment']) {
+        const chunk = 'normal_pars_' + stage;
+        shader[stage + 'Shader'] = shader[stage + 'Shader'].replace(
+          '#include <' + chunk + '>',
+          T.ShaderChunk[chunk].replace('varying vec3 vNormal;', 'centroid varying vec3 vNormal;'),
+        );
+      }
+    };
+  }
   model.traverse((o) => {
     if (!o.isMesh) return;
     const id = o.name.replace(/(_\d+|_[fr][lr])$/, '');
@@ -138,14 +189,24 @@ export function caliper(pivot, side, front) {
 function surfaceFinish(material, kind, fragment) {
   material.customProgramCacheKey = () => kind;
   material.onBeforeCompile = (shader) => {
+    if (kind === 'enamel') {
+      shader.uniforms.roadDust = { value: material.userData.dust };
+      shader.fragmentShader =
+        'uniform sampler2D roadDust;\n' +
+        shader.fragmentShader.replace(
+          '#include <lights_physical_fragment>',
+          `#include <lights_physical_fragment>
+         if(localPos.z>.438 && localPos.x<0.) material.clearcoat=0.;`,
+        );
+    }
     shader.vertexShader =
       'varying vec3 localPos;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlocalPos=position;');
     shader.fragmentShader =
       'varying vec3 localPos;\n' +
       shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\n' + fragment,
+        '#include <metalnessmap_fragment>',
+        '#include <metalnessmap_fragment>\n' + fragment,
       );
   };
 }
