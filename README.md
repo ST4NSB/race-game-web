@@ -1,6 +1,6 @@
 # APEX — Circuit One
 
-[Play the private deployed Site](https://apex-field-circuit-adi.safealbatross4.chatgpt.site) (owner access required).
+[Play APEX](https://apex-field-circuit-adi.safealbatross4.chatgpt.site).
 
 A desktop and mobile WebGL2 free-practice session on a closed rural circuit. This is a work in progress. See [visual results](GRAPHICS_ITERATIONS.md) for limitations.
 
